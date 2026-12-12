@@ -1,0 +1,7 @@
+.env
+contracts/out/
+contracts/cache/
+contracts/lib/
+contracts/broadcast/*/31337/
+node_modules/
+frontend/dist/
