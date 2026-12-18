@@ -129,10 +129,11 @@ flowchart LR
 |---|---|---|
 | `MarketFactory` | `Ownable` | Creează piețe ca **clone EIP-1167**, ține lista lor, whitelist de price feed-uri permise, deploy-ează `OutcomeToken` în constructor |
 | `OutcomeToken` | ERC-1155 + `ERC1155Supply` | Acțiunile DA/NU ale **tuturor** piețelor. `id = marketId * 2 + outcome` (0 = DA, 1 = NU). Doar piața proprietară poate face mint/burn pe id-urile ei. `uri(id)` → `ipfs://<cid>` |
-| `MarketBase` | abstract | Storage comun (pachetat), enum `State`, modifiers, inițializare |
-| `MarketTrading` | abstract, moștenește `MarketBase` | AMM: `buy`, `sell`, `split`, `merge`, lichiditate, comisioane |
+| `MarketBase` | abstract | Storage comun (pachetat), enum `State`, modifiers, inițializare, declarațiile `_addLiquidity` și `_distributeFee` (`internal virtual`) |
+| `MarketTrading` | abstract, moștenește `MarketBase` | AMM: `buy`, `sell`, `split`, `merge`, `quoteBuy`, `quoteSell`, `priceYes`; apelează `_distributeFee` la fiecare trade |
+| `MarketLiquidity` | abstract, moștenește `MarketBase` | Lichiditate și comisioane LP: `addLiquidity`, `removeLiquidity`, `claimFees`, `pendingFees`, `_addLiquidity`, `_distributeFee`, acumulatorul `accFeePerShare` |
 | `MarketResolution` | abstract, moștenește `MarketBase` | Oracol: `resolve`, `cancel`, `redeem` |
-| `PredictionMarket` | `MarketTrading, MarketResolution` | Contractul final, adică implementarea clonată de factory. Constructorul blochează inițializarea implementării |
+| `PredictionMarket` | `MarketTrading, MarketLiquidity, MarketResolution` | Contractul final, adică implementarea clonată de factory. Constructorul blochează inițializarea implementării |
 | `AMMMath` | library | Formulele AMM (funcții `pure`) |
 | `IPredictionMarket`, `IOutcomeToken`, `IPriceFeed` | interfețe | API-ul public, folosit de factory, teste și frontend |
 | `MockPriceFeed` | doar teste/anvil | Simulează Chainlink local |
@@ -145,14 +146,18 @@ classDiagram
     Initializable <|-- MarketBase
     ReentrancyGuardTransient <|-- MarketBase
     MarketBase <|-- MarketTrading
+    MarketBase <|-- MarketLiquidity
     MarketBase <|-- MarketResolution
     MarketTrading <|-- PredictionMarket
+    MarketLiquidity <|-- PredictionMarket
     MarketResolution <|-- PredictionMarket
 ```
 
-Împărțirea pe `MarketTrading` și `MarketResolution` are două motive:
+Împărțirea pe `MarketTrading`, `MarketLiquidity` și `MarketResolution` are două motive:
 - arată moștenire multiplă (diamond + liniarizare C3);
-- **două persoane pot lucra în paralel** pe fișiere diferite, fără conflicte de merge.
+- **trei persoane pot lucra în paralel** pe fișiere diferite, fără conflicte de merge.
+
+Storage-ul stă tot în `MarketBase`. `_addLiquidity` și `_distributeFee` sunt declarate acolo și implementate doar în `MarketLiquidity`, deci `MarketTrading` (care apelează `_distributeFee`) și `PredictionMarket.initialize` (care apelează `_addLiquidity`) nu depind direct de modulul de lichiditate.
 
 ### 5.4 Structura fișierelor
 
@@ -168,6 +173,7 @@ contracts/
 │   ├── market/
 │   │   ├── MarketBase.sol
 │   │   ├── MarketTrading.sol
+│   │   ├── MarketLiquidity.sol
 │   │   └── MarketResolution.sol
 │   ├── PredictionMarket.sol
 │   ├── OutcomeToken.sol
@@ -176,10 +182,12 @@ contracts/
 │   ├── mocks/MockPriceFeed.sol
 │   ├── utils/BaseTest.sol
 │   ├── attackers/ReentrancyAttacker.sol
+│   ├── Setup.t.sol
 │   ├── AMMMath.t.sol
 │   ├── OutcomeToken.t.sol
 │   ├── MarketFactory.t.sol
 │   ├── MarketTrading.t.sol
+│   ├── MarketLiquidity.t.sol
 │   ├── MarketResolution.t.sol
 │   ├── Security.t.sol
 │   ├── Fork.t.sol
@@ -587,7 +595,8 @@ Scripturile scriu adresele în `contracts/deployments/<chainId>.json`, iar `scri
 | Unit | `AMMMath.t.sol` | formulele pe exemple calculate de mână (exemplul din §4) |
 | Fuzz | `AMMMath.t.sol` | `buy` urmat de `sell` nu dă profit; prețul rămâne în (0, 1); `out < rezerva` |
 | Unit | `OutcomeToken.t.sol`, `MarketFactory.t.sol` | permisiuni, id-uri, uri, whitelist feed, validarea parametrilor |
-| Unit | `MarketTrading.t.sol` | buy, sell, slippage, split, merge, lichiditate, comisioane, events emise |
+| Unit | `MarketTrading.t.sol` | buy, sell, slippage, split, merge, events emise |
+| Unit | `MarketLiquidity.t.sol` | adăugare și retragere de lichiditate (prețul nu se schimbă), comisioane LP, `claimFees`, `pendingFees`, events emise |
 | Unit | `MarketResolution.t.sol` | round valid sau invalid, prea devreme, cancel, redeem în ambele stări |
 | Securitate | `Security.t.sol` | reentrancy prin `onERC1155Received` și prin `receive`, mint neautorizat, feed nepermis, `initialize` de două ori, implementare blocată |
 | **Invariant** | `invariant/Invariant.t.sol` | invarianții din §6.2 după secvențe aleatoare de acțiuni |
@@ -625,7 +634,7 @@ Obiectiv: `forge coverage` peste 90% pe `src/`.
 | Tipuri Solidity (mapping, address) | `shares`, `feeDebt`, `claimable` (MarketBase); `allowedFeeds`, `markets` (Factory); `marketOf`, `metadataCid` (OutcomeToken) |
 | Events | toate events din `IPredictionMarket`, `IOutcomeToken`, `MarketFactory` |
 | Modifiers | `beforeExpiry`, `inState`, `validOutcome`, `nonZero` (MarketBase); `onlyFactory`, `onlyMarketOf` (OutcomeToken); `onlyOwner`, `nonReentrant`, `initializer` (OZ) |
-| Toate tipurile de funcții | `external` (`buy`), `public` (`priceYes`), `internal` (`_addLiquidity`), `private` (`_settleFees`), `view` (`quoteBuy`), `pure` (`AMMMath.*`, `tokenId`), `payable` (`buy`, `split`, `addLiquidity`, `createMarket`) |
+| Toate tipurile de funcții | `external` (`buy`), `public` (`priceYes`), `internal` (`_addLiquidity`, în `MarketLiquidity`), `private` (`_settleFees`, în `MarketLiquidity`), `view` (`quoteBuy`), `pure` (`AMMMath.*`, `tokenId`), `payable` (`buy`, `split`, `addLiquidity`, `createMarket`) |
 | Transfer de ETH | primire: funcții `payable`; trimitere: `call` în `sell`, `merge`, `redeem`, `claimFees`, `removeLiquidity` |
 | Interacțiune între contracte | Factory → OutcomeToken (`new`, `registerMarket`); Factory → Market (`clone`, `initialize{value}`); Market → OutcomeToken (`mint`, `burn`); Market → PriceFeed (`getRoundData`) |
 | Deploy | Anvil (`DeployLocal.s.sol`) și Sepolia (`Deploy.s.sol` + verificare Etherscan) |
@@ -648,7 +657,7 @@ Obiectiv: `forge coverage` peste 90% pe `src/`.
 | Obligatoriu: librărie web3, provider, adresă, balanță | `useWallet.js`, `Header.jsx` |
 | Obligatoriu: tranzacții (transfer / apel de funcții) | `TradePanel`, `LiquidityPanel`, `CreateMarketForm`, `PositionPanel` |
 | Opțional: events (Observer) | `useMarket.js`, `ActivityFeed`, `PriceChart` |
-| Opțional: analiza gas | `lib/gas.js`, afișat în fiecare panou înainte de confirmare |
+| Opțional: analiza gas | `lib/gas.js` + `GasInfo.jsx`, afișat în fiecare panou înainte de confirmare |
 | Opțional: starea tranzacțiilor și excepții | `useTx.js`, `lib/errors.js`, `TxStatus` |
 
 ### Argumente pentru bonusul de complexitate

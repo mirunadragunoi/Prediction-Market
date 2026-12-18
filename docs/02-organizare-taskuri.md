@@ -3,9 +3,9 @@
 > Documentul spune **cine face ce, în ce ordine și cine pe cine așteaptă**.
 > Ce construim e descris în [`01-descriere-proiect.md`](01-descriere-proiect.md).
 > Task-urile detaliate ale fiecăruia:
-> [`03-taskuri-P1-core-amm.md`](03-taskuri-P1-core-amm.md) ·
-> [`04-taskuri-P2-infra-oracol.md`](04-taskuri-P2-infra-oracol.md) ·
-> [`05-taskuri-P3-frontend.md`](05-taskuri-P3-frontend.md)
+> [`03-taskuri-P1-trading.md`](03-taskuri-P1-trading.md) ·
+> [`04-taskuri-P2-lichiditate-factory.md`](04-taskuri-P2-lichiditate-factory.md) ·
+> [`05-taskuri-P3-oracol-tranzactii.md`](05-taskuri-P3-oracol-tranzactii.md)
 
 ## Cuprins
 1. [Echipa și rolurile](#1-echipa-și-rolurile)
@@ -15,66 +15,94 @@
 5. [Toate task-urile](#5-toate-task-urile)
 6. [Graful de dependențe](#6-graful-de-dependențe)
 7. [Cine acoperă ce cerință](#7-cine-acoperă-ce-cerință)
-8. [Git, PR-uri și „gata”](#8-git-pr-uri-și-gata)
-9. [Comunicare](#9-comunicare)
-10. [Riscuri și plan B](#10-riscuri-și-plan-b)
+8. [Echilibrul echipei](#8-echilibrul-echipei)
+9. [Git, PR-uri și „gata”](#9-git-pr-uri-și-gata)
+10. [Comunicare](#10-comunicare)
+11. [Riscuri și plan B](#11-riscuri-și-plan-b)
+12. [Jurnal de decizii](#12-jurnal-de-decizii)
 
 ---
 
 ## 1. Echipa și rolurile
 
-| Rol | Nume | Responsabilitate principală |
-|---|---|---|
-| **P1: Core AMM** | _______________ | Interfețele și baza pieței, librăria `AMMMath`, tranzacționarea (buy/sell/split/merge), lichiditatea și comisioanele, invariant tests |
-| **P2: Infrastructură și oracol** | _______________ | `OutcomeToken` (ERC-1155), `MarketFactory` (clone), rezolvarea prin Chainlink, scripturile de deploy (Anvil + Sepolia), testele de securitate, analiza de gaz, IPFS |
-| **P3: Frontend** | _______________ | Aplicația React: wallet, lista și pagina piețelor, tranzacții, gestionarea erorilor, estimarea gazului, events live |
+Împărțirea e **verticală**: fiecare persoană deține un modul de contract cu testele lui, partea de frontend care îl folosește, o cerință opțională de frontend și o bucată de deploy/infrastructură. Așa, toți trei pot prezenta și explica smart contracts la evaluare.
+
+| Rol | Nume | Contracte + teste | Frontend | Cerință opțională FE | Deploy / infra |
+|---|---|---|---|---|---|
+| **P1: Trading (AMM)** | _______________ | `IPredictionMarket`, `MarketBase`, stub-urile modulelor, `PredictionMarket`, `AMMMath`, `MarketTrading`; teste unit, fuzz, invariant | `MarketList`, `MarketCard`, `useMarkets`, `MarketPage`, `TradePanel`, `ActivityFeed`, `PriceChart` | **Events** (Observer) | (prin integrare) |
+| **P2: Lichiditate, tokenuri, factory** | _______________ | `IOutcomeToken`, `OutcomeToken`, `MarketFactory`, `MarketLiquidity`; testele lor; analiza de gaz | `lib/ipfs.js`, `CreateMarketForm`, `LiquidityPanel` | **Analiza gas** (`lib/gas.js` + `GasInfo`) | `DeployLocal.s.sol` (v0 și v1), `deployments/31337.json`, `foundry.toml` |
+| **P3: Oracol, rezolvare, tranzacții** | _______________ | `IPriceFeed`, `MockPriceFeed`, `MarketResolution`; `BaseTest`, teste de securitate, fork test | structura, `useWallet`, `Header`, `lib/contracts.js`, `PositionPanel`, `lib/oracle.js`, `DemoPanel` | **Starea tranzacțiilor** (`useTx` + `errors.js` + `TxStatus`) | `Deploy.s.sol` (Sepolia + Etherscan), `deployments/11155111.json`, `scripts/sync-frontend.sh` |
 
 Toți trei:
 - fac review la PR-urile celorlalți;
 - scriu partea lor din documentație;
-- participă la prezentare. Fiecare prezintă ce a făcut, deci fiecare trebuie să înțeleagă și restul proiectului.
+- participă la prezentare. Fiecare prezintă modulul lui de contract **și** partea de frontend care îl folosește, deci fiecare trebuie să înțeleagă și restul proiectului.
 
-În Faza 3, P1 și P2 preiau și câte o bucată de frontend (P1: grafic + lichiditate; P2: IPFS + creare piață + panou demo), ca P3 să nu rămână cu tot frontend-ul.
+**Arhitectura pe module.** Lichiditatea și comisioanele sunt într-un fișier separat, `MarketLiquidity.sol`, ca fiecare persoană să aibă propriul modul de contract, fără conflicte de merge:
+
+```
+MarketBase (P1)         storage comun, modifiers, declaratiile _addLiquidity si _distributeFee
+├── MarketTrading (P1)      buy, sell, split, merge, quote, priceYes; apeleaza _distributeFee
+├── MarketLiquidity (P2)    addLiquidity, removeLiquidity, claimFees, pendingFees, _addLiquidity, _distributeFee
+└── MarketResolution (P3)   resolve, cancel, redeem
+PredictionMarket (P1) is MarketTrading, MarketLiquidity, MarketResolution
+```
+
+Storage-ul rămâne tot în `MarketBase`, iar API-ul public din `IPredictionMarket` nu se schimbă.
 
 ---
 
 ## 2. Reguli ca să nu ne blocăm
 
-1. **API-ul se fixează în prima săptămână.** Interfețele (`IPredictionMarket`, `IOutcomeToken`) și `MarketBase` se scriu în Faza 0 și se aprobă de toți trei. După aceea, **orice modificare** de semnătură, event sau eroare se face doar prin PR marcat `[API]`, aprobat de **toți**. După merge, P3 regenerează ABI-urile.
-2. **Stub-uri de la început.** În Faza 0, toate funcțiile pieței există și compilează. Cele încă neimplementate dau `revert NotImplemented()`, iar view-urile întorc valori plauzibile (de ex. `priceYes()` = 50%). Așa:
-   - P2 poate face deploy și factory din ziua 3-4;
-   - P3 poate conecta frontend-ul la contracte reale din prima săptămână;
-   - fiecare înlocuiește stub-urile **doar în fișierele lui**.
+1. **API-ul se fixează în prima săptămână.** Interfețele (`IPredictionMarket`, `IOutcomeToken`, `IPriceFeed`) și `MarketBase` se scriu în Faza 0 și se aprobă de toți trei. După aceea, **orice modificare** de semnătură, event sau eroare se face doar prin PR marcat `[API]`, aprobat de **toți**. După merge, P3 regenerează ABI-urile (`scripts/sync-frontend.sh`).
+2. **Stub-uri de la început.** În Faza 0, P1 creează toate cele trei module (`MarketTrading`, `MarketLiquidity`, `MarketResolution`) cu stub-uri care compilează. Funcțiile încă neimplementate dau `revert NotImplemented()`, iar view-urile întorc valori plauzibile (de ex. `priceYes()` = 50%). Excepții: `_addLiquidity` e implementată simplu (prima depunere), ca `createMarket` să meargă din prima zi, iar `_distributeFee` e goală (comisionul rămâne în contract), ca P1 să poată face `buy` fără să aștepte lichiditatea. Așa:
+   - P2 poate face factory-ul și deploy-ul din ziua 3-4;
+   - toată lumea poate conecta frontend-ul la contracte reale din prima săptămână;
+   - fiecare înlocuiește stub-urile **doar în fișierul lui**.
 3. **Fiecare fișier are un singur proprietar** (§3). Dacă ai nevoie de o schimbare în fișierul altcuiva, îi scrii lui sau faci un PR mic pe care îl aprobă el.
-4. **Mock-uri în loc de așteptare.** Nu aștepți după oracolul real (folosești `MockPriceFeed`), după piețe demo (scrii singur un `setUp`) sau după date reale în UI (pui date fictive temporar).
-5. **`main` merge mereu.** Pe `main` intră doar cod care compilează și trece toate testele.
-6. **Spune devreme când ești blocat.** Dacă un task te blochează de mai mult de o zi, scrie în grup imediat, nu la întâlnire.
+4. **Mock-uri în loc de așteptare.** Nu aștepți după oracolul real (folosești `MockPriceFeed`), după piețe demo (scrii singur un `setUp`), după `BaseTest` (setup propriu până e gata) sau după date reale în UI (pui date fictive temporar). Un panou de frontend se poate dezvolta separat și monta temporar în `App.jsx`, până există `MarketPage`.
+5. **Componentele comune de frontend se fac devreme**, de proprietarul lor: `lib/contracts.js` (P3, Faza 0), `useTx` + `TxStatus` (P3, început de Faza 1), `lib/gas.js` + `GasInfo` (P2, Faza 1). Toți le folosesc, nimeni nu scrie variante proprii.
+6. **`main` merge mereu.** Pe `main` intră doar cod care compilează și trece toate testele.
+7. **Spune devreme când ești blocat.** Dacă un task te blochează de mai mult de o zi, scrie în grup imediat, nu la întâlnire.
 
 ---
 
 ## 3. Cine deține ce fișiere
 
+Căile din `src/`, `test/`, `script/`, `deployments/` sunt în `contracts/`.
+
 | Fișier / folder | Proprietar |
 |---|---|
 | `src/interfaces/IPredictionMarket.sol` | P1 (modificări doar cu acordul tuturor) |
 | `src/interfaces/IOutcomeToken.sol` | P2 (modificări doar cu acordul tuturor) |
-| `src/interfaces/IPriceFeed.sol` | P2 |
-| `src/market/MarketBase.sol` | P1 (P2 poate cere adăugiri pentru rezolvare) |
-| `src/market/MarketTrading.sol` | P1 |
-| `src/market/MarketResolution.sol` | P2 (P1 creează stub-ul în Faza 0) |
-| `src/PredictionMarket.sol` | P1 |
+| `src/interfaces/IPriceFeed.sol` | P3 (modificări doar cu acordul tuturor) |
 | `src/libraries/AMMMath.sol` | P1 |
-| `src/OutcomeToken.sol` | P2 |
-| `src/MarketFactory.sol` | P2 |
+| `src/market/MarketBase.sol` | P1 (P2 și P3 pot cere adăugiri prin PR `[API]`) |
+| `src/market/MarketTrading.sol` | P1 |
+| `src/market/MarketLiquidity.sol` | P2 (P1 creează stub-ul în Faza 0) |
+| `src/market/MarketResolution.sol` | P3 (P1 creează stub-ul în Faza 0) |
+| `src/PredictionMarket.sol` | P1 |
+| `src/OutcomeToken.sol`, `src/MarketFactory.sol` | P2 |
 | `test/AMMMath.t.sol`, `test/MarketTrading.t.sol`, `test/invariant/*` | P1 |
-| `test/utils/BaseTest.sol`, `test/mocks/*`, `test/attackers/*` | P2 |
-| `test/OutcomeToken.t.sol`, `test/MarketFactory.t.sol`, `test/MarketResolution.t.sol`, `test/Security.t.sol`, `test/Fork.t.sol` | P2 |
-| `script/*`, `deployments/*`, `scripts/sync-frontend.sh`, `foundry.toml` | P2 |
-| `frontend/` (tot, cu excepțiile de mai jos) | P3 |
-| `frontend/src/components/LiquidityPanel.jsx`, `PriceChart.jsx` | P1 (din Faza 3) |
-| `frontend/src/lib/ipfs.js`, `components/CreateMarketForm.jsx`, `components/DemoPanel.jsx` | P2 (din Faza 3) |
+| `test/OutcomeToken.t.sol`, `test/MarketFactory.t.sol`, `test/MarketLiquidity.t.sol` | P2 |
+| `test/mocks/MockPriceFeed.sol`, `test/Setup.t.sol`, `test/utils/BaseTest.sol`, `test/attackers/*` | P3 |
+| `test/MarketResolution.t.sol`, `test/Security.t.sol`, `test/Fork.t.sol` | P3 |
+| `script/DeployLocal.s.sol`, `deployments/31337.json`, `foundry.toml`, `.gas-snapshot` | P2 |
+| `script/Deploy.s.sol`, `deployments/11155111.json` | P3 |
+| `scripts/sync-frontend.sh` (în rădăcina repo-ului) | P3 |
+| `frontend/` (structura, `App.jsx`, `main.jsx`, `package.json`, `vite.config.js`, CSS global) | P3 (dependințele noi se anunță în grup) |
+| `frontend/src/abi/*`, `frontend/src/config/addresses.*.json` | generate de `sync-frontend.sh` (P3); nu se editează de mână |
+| `frontend/src/config/networks.js`, `lib/contracts.js`, `lib/errors.js`, `lib/oracle.js` | P3 |
+| `frontend/src/hooks/useWallet.js`, `hooks/useTx.js` | P3 |
+| `frontend/src/components/Header.jsx`, `TxStatus.jsx`, `PositionPanel.jsx`, `DemoPanel.jsx` | P3 |
+| `frontend/src/lib/format.js`, `hooks/useMarkets.js`, `hooks/useMarket.js` | P1 |
+| `frontend/src/components/MarketList.jsx`, `MarketCard.jsx`, `MarketPage.jsx`, `TradePanel.jsx`, `ActivityFeed.jsx`, `PriceChart.jsx` | P1 |
+| `frontend/src/lib/gas.js`, `lib/ipfs.js` | P2 |
+| `frontend/src/components/GasInfo.jsx`, `CreateMarketForm.jsx`, `LiquidityPanel.jsx` | P2 |
 | `README.md`, `docs/01`, `docs/02` | toți (modificări prin PR) |
-| `docs/03`, `docs/04`, `docs/05` | fiecare pe al lui |
+| `docs/03` + `docs/amm.md` | P1 |
+| `docs/04` + `docs/gas.md` | P2 |
+| `docs/05` + `docs/deploy.md`, `docs/demo.md`, `docs/img/` | P3 |
 
 ---
 
@@ -84,15 +112,15 @@ Planul e pe **6 săptămâni**. Completați datele în funcție de deadline. Dac
 
 | Fază | Durată | De la | Până la | Milestone (ce trebuie să meargă la final) |
 |---|---|---|---|---|
-| **0. Fundația** | săpt. 1 | ____ | ____ | **M0:** `forge build` trece cu stub-uri; `DeployLocal` face deploy pe anvil; frontend-ul se conectează la MetaMask și afișează adresa, balanța și numărul de piețe din factory |
-| **1. Implementare în paralel** | săpt. 2-3 | ____ | ____ | **M1:** nicio funcție nu mai dă `NotImplemented`; fiecare contract are teste unitare care trec; frontend-ul are toate ecranele (unele cu date fictive) |
+| **0. Fundația** | săpt. 1 | ____ | ____ | **M0:** `forge build` trece cu stub-uri în toate cele 3 module; `DeployLocal` face deploy pe anvil; frontend-ul se conectează la MetaMask și afișează adresa, balanța și numărul de piețe din factory |
+| **1. Implementare în paralel** | săpt. 2-3 | ____ | ____ | **M1:** nicio funcție nu mai dă `NotImplemented`; fiecare modul are teste unitare care trec, inclusiv securitate; frontend-ul are lista piețelor, `useTx` + `TxStatus` și `GasInfo` |
 | **2. Integrare** | săpt. 4 | ____ | ____ | **M2:** fluxul complet **din frontend, pe anvil**: creare piață → cumpărare/vânzare → lichiditate → schimbare preț mock + salt în timp → resolve → redeem → claim fees |
-| **3. Avansate** | săpt. 5 | ____ | ____ | **M3:** invariant tests, analiză de gaz, IPFS funcțional, deploy **verificat pe Sepolia**, frontend-ul merge și pe Sepolia |
+| **3. Avansate** | săpt. 5 | ____ | ____ | **M3:** invariant tests, analiză de gaz, grafic de preț, deploy **verificat pe Sepolia** + fork test, frontend-ul merge și pe Sepolia |
 | **4. Finalizare** | săpt. 6 | ____ | ____ | **M4:** documentație completă, scenariu de demo repetat, prezentare gata, bug-uri rezolvate |
 
 **Întâlniri obligatorii:**
 - **Kick-off** (ziua 1): citiți împreună `01-descriere-proiect.md`, vă împărțiți rolurile, completați datele.
-- **API review** (ziua 2-3): aprobați P1-01 și P2-01. După întâlnirea asta, API-ul e fixat.
+- **API review** (ziua 2-3): aprobați P1-01, P2-01 și P3-01. După întâlnirea asta, API-ul e fixat.
 - **Integrare** (început de Faza 2): rulați împreună fluxul complet și notați bug-urile ca Issues.
 - **Repetiție demo** (Faza 4): de cel puțin două ori.
 
@@ -100,65 +128,69 @@ Planul e pe **6 săptămâni**. Completați datele în funcție de deadline. Dac
 
 ## 5. Toate task-urile
 
-Legendă: **Depinde de** = nu poți începe (sau termina) înainte să fie gata acel task. **Deblochează** = cine te așteaptă.
+Legendă: **Depinde de** = nu poți începe (sau termina) înainte să fie gata acel task. **Deblochează** = cine te așteaptă. ⚠️ = urgent (drum critic). 🔒 = **blocant**: componentă comună folosită de toți, de făcut primul.
 
 ### Faza 0: Fundația
 
 | ID | Task | Cine | Depinde de | Deblochează |
 |---|---|---|---|---|
-| P1-01 | `IPredictionMarket`, `MarketBase`, stub-uri `MarketTrading` / `MarketResolution` / `PredictionMarket` | P1 | (nimic) | **toată lumea** (P2-02, P2-03, P2-05, P3-03) |
-| P2-01 | `IOutcomeToken` + `OutcomeToken` complet + teste | P2 | (nimic) | P1-03, P2-02 |
-| P2-02 | `MarketFactory` complet (clone, whitelist feed) + teste | P2 | P1-01, P2-01 | P2-03, P2-04 |
-| P2-03 | `DeployLocal` v0 + `deployments/31337.json` + `sync-frontend.sh` | P2 | P2-02 | P3-03, P3-06 |
-| P1-02 | `AMMMath` + teste unit și fuzz | P1 | (nimic) | P1-03, P1-05 |
-| P3-01 | Structura frontend-ului, config rețele | P3 | (nimic) | P3-02, P3-03 |
-| P3-02 | `useWallet` + `Header` (adresă, balanță, rețea) | P3 | P3-01 | P3-04 |
-| P3-03 | `lib/contracts.js`: ABI-uri + adrese pe chainId | P3 | P3-01, P1-01 (ABI), P2-03 (adrese) | P3-06, P3-07 |
+| P1-01 | ⚠️ `IPredictionMarket`, `MarketBase`, stub-uri `MarketTrading` / `MarketLiquidity` / `MarketResolution`, `PredictionMarket` | P1 | (nimic) | **toată lumea**: P1-04, P2-02, P2-04, P3-04, P3-07 |
+| P1-02 | `AMMMath` (inclusiv calculele de lichiditate) + teste unit și fuzz | P1 | (nimic) | P1-03, P2-04 |
+| P2-01 | ⚠️ `IOutcomeToken` + `OutcomeToken` complet + teste | P2 | (nimic) | P1-03, P1-04, P2-02, P2-04 |
+| P2-02 | ⚠️ `MarketFactory` complet (clone, whitelist feed) + teste | P2 | P1-01, P2-01 | P2-03, P3-05 |
+| P2-03 | ⚠️ `DeployLocal` v0 + `deployments/31337.json` + `fs_permissions` | P2 | P2-02, P3-01 | P3-04 |
+| P3-01 | ⚠️ `IPriceFeed` + `MockPriceFeed` (ziua 1-2) | P3 | (nimic) | P2-03, P3-05 |
+| P3-02 | Structura frontend-ului + `config/networks.js` | P3 | (nimic) | P3-03, P3-04 |
+| P3-03 | `useWallet` + `Header` (adresă, balanță, rețea) | P3 | P3-02 | P2-06, P3-06 |
+| P3-04 | ⚠️ 🔒 `scripts/sync-frontend.sh` + `lib/contracts.js` | P3 | P3-02, P1-01 (ABI), P2-03 (adrese) | P1-06, P2-06, P3-10 |
 
 ### Faza 1: Implementare în paralel
 
 | ID | Task | Cine | Depinde de | Deblochează |
 |---|---|---|---|---|
-| P1-03 | `buy`, `sell`, `quoteBuy`, `quoteSell`, `priceYes` | P1 | P1-02, P2-01 | P1-05, P2-07, P3-07 (date reale) |
-| P1-04 | `split`, `merge` | P1 | P1-01, P2-01 | P2-07 |
-| P1-05 | `addLiquidity`, `removeLiquidity`, comisioane, `claimFees`, `pendingFees` | P1 | P1-03 | P2-07, P1-08 |
-| P1-06 | `MarketTrading.t.sol` complet (events, revert-uri, cazuri limită) | P1 | P2-04 | M1 |
-| P2-04 | `BaseTest.sol`: setup comun (factory + feed mock + piață + utilizatori) | P2 | P2-02 | P1-06, P2-05, P2-06 |
-| P2-05 | `MarketResolution`: `resolve`, `cancel`, `redeem` + teste | P2 | P1-01, P2-04 | P2-07, P3-09 |
-| P2-06 | `Security.t.sol`: reentrancy, permisiuni, inițializare | P2 | P2-04, P1-03, P2-05 | M1 |
-| P3-04 | `useTx` + `lib/errors.js` + `TxStatus` | P3 | P3-02 | P3-05, P3-07, P3-09 |
-| P3-05 | `lib/gas.js`: estimare, cost ETH/USD, limită | P3 | P3-04 | P3-07 |
-| P3-06 | `MarketList` + `useMarkets` | P3 | P3-03 | P3-07 |
-| P3-07 | `MarketPage` + `TradePanel` (quote, slippage, buy/sell) | P3 | P3-04, P3-05, P3-06 | P3-08, P1-09 |
-| P3-08 | Events: live (`on`) + istoric (`queryFilter`) + `ActivityFeed` | P3 | P3-07 | P1-09 |
+| P1-03 | `buy`, `sell`, `quoteBuy`, `quoteSell`, `priceYes` | P1 | P1-02, P2-01 | P1-10, P2-05, P2-08, P3-08 |
+| P1-04 | `split`, `merge` | P1 | P1-01, P2-01 | P1-10, P2-08 |
+| P1-05 | `MarketTrading.t.sol` complet (events, revert-uri, cazuri limită) | P1 | P3-05 | M1 |
+| P1-06 | `MarketList` + `MarketCard` + `useMarkets` + `lib/format.js` | P1 | P3-04 | P1-07 |
+| P2-04 | `MarketLiquidity`: lichiditate, comisioane, `claimFees`, `pendingFees` | P2 | P1-01, P1-02, P2-01 | P1-10, P2-05, P2-08, P2-09, P3-08 |
+| P2-05 | `MarketLiquidity.t.sol` complet | P2 | P2-04, P3-05, P1-03 | M1 |
+| P2-06 | 🔒 `lib/gas.js` + `GasInfo` (estimare, cost ETH/USD, limită) | P2 | P3-03, P3-04 | P1-07, P2-07, P2-09 |
+| P3-05 | `BaseTest.sol`: setup comun (factory + feed mock + piață + utilizatori) | P3 | P2-02, P3-01 | P1-05, P2-05, P3-07, P3-08 |
+| P3-06 | 🔒 `useTx` + `lib/errors.js` + `TxStatus` | P3 | P3-03 | P1-07, P2-07, P2-09, P3-09, P3-10 |
+| P3-07 | `MarketResolution`: `resolve`, `cancel`, `redeem` + teste | P3 | P1-01, P3-05 | P1-10, P2-08, P3-08, P3-09, P3-13 |
+| P3-08 | `Security.t.sol` + `ReentrancyAttacker` | P3 | P3-05, P1-03, P2-04, P3-07 | M1 |
 
 ### Faza 2: Integrare
 
 | ID | Task | Cine | Depinde de | Deblochează |
 |---|---|---|---|---|
-| P2-07 | `DeployLocal` v1: piețe demo în stări diferite + integrare | P2 | P1-03, P1-04, P1-05, P2-05 | P3-10 |
-| P3-09 | `PositionPanel`: poziții, `redeem`, `resolve` (cu `lib/oracle.js`), `claimFees` | P3 | P3-04, P2-05 | P3-10 |
-| P1-07 | Integrare: rezolvarea bug-urilor găsite, review la P2 și P3 | P1 | P2-07 | M2 |
-| P3-10 | Testarea fluxului complet din UI pe anvil, lista de bug-uri | P3 | P2-07, P3-09 | M2 |
+| P1-07 | `MarketPage` (layout-ul paginii) + `TradePanel` (quote, slippage, buy/sell) | P1 | P1-06, P3-06, P2-06 | P1-08, P2-09, P3-09 |
+| P1-08 | Events: `useMarket` (istoric + live) + `ActivityFeed` | P1 | P1-07 | P1-11 |
+| P1-09 | Integrare: bug-uri în trading, review la PR-urile de frontend | P1 | P2-08 | M2 |
+| P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2 | P2-06, P3-06 | M2 |
+| P2-08 | `DeployLocal` v1: piețe demo în stări diferite + integrare | P2 | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 |
+| P2-09 | `LiquidityPanel` (add/remove, shares, claim fees) | P2 | P1-07, P2-04, P2-06, P3-06 | P3-11 |
+| P3-09 | `PositionPanel` + `lib/oracle.js` (roundId, resolve, cancel, redeem) | P3 | P1-07, P3-06, P3-07 | P3-11 |
+| P3-10 | `DemoPanel` (preț mock + `evm_increaseTime`) | P3 | P3-04, P3-06 | P3-11 |
+| P3-11 | Testarea fluxului complet din UI pe anvil, lista de bug-uri | P3 | P2-08, P2-09, P3-09, P3-10 | M2 |
 
 ### Faza 3: Avansate
 
 | ID | Task | Cine | Depinde de | Deblochează |
 |---|---|---|---|---|
-| P1-08 | Invariant tests (`Handler` + `Invariant.t.sol`) | P1 | P1-05, P2-05 | M3 |
-| P1-09 | Frontend: `LiquidityPanel` + `PriceChart` | P1 | P3-07, P3-08 | M3 |
-| P2-08 | Deploy pe Sepolia + verificare Etherscan + `Fork.t.sol` | P2 | M2 | P3-11 |
-| P2-09 | Analiza de gaz (clonă vs. `new`, packing, snapshot) → `docs/gas.md` | P2 | M2 | M4 |
-| P2-10 | Frontend: `lib/ipfs.js` + `CreateMarketForm` + `DemoPanel` | P2 | P3-03, P3-04 | M3 |
-| P3-11 | Suport Sepolia în frontend + finisarea UI (loading, empty states, responsive) | P3 | P2-08 | M3 |
+| P1-10 | Invariant tests (`Handler` + `Invariant.t.sol`) | P1 | P1-03, P1-04, P2-04, P3-07 | M3 |
+| P1-11 | `PriceChart` din events | P1 | P1-08 | M3 |
+| P2-10 | Analiza de gaz pe contracte (clonă vs. `new`, packing, gas report) → `docs/gas.md` | P2 | M2 | M3 |
+| P3-12 | `Deploy.s.sol` pe Sepolia + verificare Etherscan + `deployments/11155111.json` + Sepolia în frontend | P3 | M2 | M3 |
+| P3-13 | `Fork.t.sol` pe feed-ul real Sepolia | P3 | P3-07 | M3 |
 
 ### Faza 4: Finalizare
 
 | ID | Task | Cine | Depinde de | Deblochează |
 |---|---|---|---|---|
-| P1-10 | Documentație AMM (`docs/amm.md`) + slide-urile despre matematică | P1 | M3 | M4 |
-| P2-11 | Documentație deploy, oracol, securitate, gaz + slide-uri | P2 | M3 | M4 |
-| P3-12 | Scenariu de demo pas cu pas + capturi de ecran + slide-uri frontend | P3 | M3 | M4 |
+| P1-12 | `docs/amm.md` + slide-urile despre AMM | P1 | M3 | M4 |
+| P2-11 | `docs/gas.md` finalizat + slide-uri despre factory, ERC-1155, lichiditate, gaz | P2 | M3 | M4 |
+| P3-14 | `docs/deploy.md` + `docs/demo.md` (scenariul de demo) + slide-uri despre oracol și securitate | P3 | M3 | M4 |
 
 ---
 
@@ -167,103 +199,186 @@ Legendă: **Depinde de** = nu poți începe (sau termina) înainte să fie gata 
 ```mermaid
 flowchart TD
     subgraph F0[Faza 0]
-        P1_01[P1-01 interfete + base + stub-uri]
-        P2_01[P2-01 OutcomeToken]
+        P1_01[P1-01 interfata + base + stub-uri]
         P1_02[P1-02 AMMMath]
+        P2_01[P2-01 OutcomeToken]
         P2_02[P2-02 MarketFactory]
         P2_03[P2-03 DeployLocal v0]
-        P3_01[P3-01 structura FE]
-        P3_02[P3-02 wallet]
-        P3_03[P3-03 contracts.js]
+        P3_01[P3-01 IPriceFeed + mock]
+        P3_02[P3-02 structura FE]
+        P3_03[P3-03 wallet]
+        P3_04[P3-04 sync + contracts.js]
     end
     subgraph F1[Faza 1]
         P1_03[P1-03 buy/sell]
         P1_04[P1-04 split/merge]
-        P1_05[P1-05 lichiditate + fees]
-        P1_06[P1-06 teste trading]
-        P2_04[P2-04 BaseTest]
-        P2_05[P2-05 rezolvare]
-        P2_06[P2-06 securitate]
-        P3_04[P3-04 useTx + erori]
-        P3_05[P3-05 gas]
-        P3_06[P3-06 lista piete]
-        P3_07[P3-07 pagina piata + trade]
-        P3_08[P3-08 events]
+        P1_05[P1-05 teste trading]
+        P1_06[P1-06 lista piete]
+        P2_04[P2-04 MarketLiquidity]
+        P2_05[P2-05 teste lichiditate]
+        P2_06[P2-06 gas.js + GasInfo]
+        P3_05[P3-05 BaseTest]
+        P3_06[P3-06 useTx + erori]
+        P3_07[P3-07 MarketResolution]
+        P3_08[P3-08 securitate]
     end
     subgraph F2[Faza 2]
-        P2_07[P2-07 DeployLocal v1]
+        P1_07[P1-07 pagina piata + trade]
+        P1_08[P1-08 events]
+        P1_09[P1-09 integrare]
+        P2_07[P2-07 IPFS + creare piata]
+        P2_08[P2-08 DeployLocal v1]
+        P2_09[P2-09 LiquidityPanel]
         P3_09[P3-09 pozitii + resolve]
-        P3_10[P3-10 test flux UI]
-        P1_07[P1-07 integrare]
+        P3_10[P3-10 DemoPanel]
+        P3_11[P3-11 test flux UI]
+    end
+    subgraph F3[Faza 3]
+        P1_10[P1-10 invariant]
+        P1_11[P1-11 PriceChart]
+        P3_13[P3-13 fork test]
     end
 
     P1_01 --> P2_02
     P2_01 --> P2_02
     P2_02 --> P2_03
-    P2_03 --> P3_03
-    P1_01 --> P3_03
-    P3_01 --> P3_02 --> P3_04
-    P3_01 --> P3_03 --> P3_06
+    P3_01 --> P2_03
+    P2_03 --> P3_04
+    P1_01 --> P3_04
+    P3_02 --> P3_04
+    P3_02 --> P3_03
+    P1_01 --> P1_04
+    P2_01 --> P1_04
     P1_02 --> P1_03
     P2_01 --> P1_03
-    P1_03 --> P1_05
-    P2_02 --> P2_04
-    P2_04 --> P1_06
+    P1_01 --> P2_04
+    P1_02 --> P2_04
+    P2_01 --> P2_04
+    P2_02 --> P3_05
+    P3_01 --> P3_05
+    P3_05 --> P1_05
+    P3_05 --> P2_05
     P2_04 --> P2_05
-    P2_04 --> P2_06
-    P1_01 --> P2_05
-    P3_04 --> P3_05 --> P3_07
-    P3_06 --> P3_07 --> P3_08
-    P1_03 --> P2_07
-    P1_04 --> P2_07
-    P1_05 --> P2_07
-    P2_05 --> P2_07
-    P2_05 --> P3_09
-    P2_07 --> P3_10
-    P3_09 --> P3_10
-    P2_07 --> P1_07
+    P1_03 --> P2_05
+    P1_01 --> P3_07
+    P3_05 --> P3_07
+    P3_05 --> P3_08
+    P1_03 --> P3_08
+    P2_04 --> P3_08
+    P3_07 --> P3_08
+    P3_03 --> P3_06
+    P3_03 --> P2_06
+    P3_04 --> P2_06
+    P3_04 --> P1_06
+    P1_06 --> P1_07
+    P3_06 --> P1_07
+    P2_06 --> P1_07
+    P1_07 --> P1_08
+    P2_06 --> P2_07
+    P3_06 --> P2_07
+    P1_03 --> P2_08
+    P1_04 --> P2_08
+    P2_04 --> P2_08
+    P3_07 --> P2_08
+    P1_07 --> P2_09
+    P2_04 --> P2_09
+    P2_06 --> P2_09
+    P3_06 --> P2_09
+    P1_07 --> P3_09
+    P3_06 --> P3_09
+    P3_07 --> P3_09
+    P3_04 --> P3_10
+    P3_06 --> P3_10
+    P2_08 --> P1_09
+    P2_08 --> P3_11
+    P2_09 --> P3_11
+    P3_09 --> P3_11
+    P3_10 --> P3_11
+    P1_03 --> P1_10
+    P1_04 --> P1_10
+    P2_04 --> P1_10
+    P3_07 --> P1_10
+    P1_08 --> P1_11
+    P3_07 --> P3_13
 ```
 
-**Drumul critic:** P1-01 → P2-02 → P2-03 → P3-03. Dacă vreunul dintre acestea întârzie, întârzie toată echipa, deci sunt **primele de făcut în săptămâna 1**.
+Task-urile din Faza 3 care depind doar de un milestone (P2-10, P3-12) și cele din Faza 4 nu apar în graf.
+
+**Drumul critic:** **P1-01 → P2-02 → P2-03 → P3-04** (interfețe → factory → deploy local → `contracts.js` în frontend). Intrările lui, P2-01 (`OutcomeToken`) și P3-01 (`MockPriceFeed`), sunt mici și se fac în zilele 1-2. Dacă vreunul dintre aceste task-uri întârzie, întârzie toată echipa, deci sunt **primele de făcut în săptămâna 1**. Imediat după ele vin componentele comune 🔒: `useTx` (P3-06) și `GasInfo` (P2-06), de care depind toate panourile din Faza 2.
 
 **Unde poate apărea blocaj și cum îl evităm:**
 
 | Cine așteaptă | După ce | Ce face între timp |
 |---|---|---|
-| P1 (P1-03 are nevoie de mint) | P2-01 `OutcomeToken` | face P1-02 `AMMMath`, care nu depinde de nimic. P2-01 e mic (1-2 zile) |
+| P1 (P1-01 importă `IOutcomeToken` și `IPriceFeed`) | P2-01 | `IPriceFeed` există deja din setup; `IOutcomeToken` îl creează temporar din `01` §7.2, iar P2 îl preia; face P1-02 `AMMMath`, care nu depinde de nimic |
+| P1 (P1-03 are nevoie de mint) | P2-01 `OutcomeToken` | face P1-02. P2-01 e mic (1-2 zile) |
 | P2 (factory-ul are nevoie de `initialize`) | P1-01 | scrie `OutcomeToken` (P2-01) |
-| P3 (are nevoie de adrese reale) | P2-03 | face wallet-ul (P3-02) și structura; pune adrese fictive în config |
-| P3 (are nevoie de funcții reale) | P1-03..05, P2-05 | lucrează pe stub-uri: revert-ul `NotImplemented` e un test bun pentru decodarea erorilor |
-| P1, P2 (teste pe sistemul complet) | P2-04 `BaseTest` | până atunci folosesc un `setUp` propriu, simplu |
+| P2 (deploy-ul are nevoie de `MockPriceFeed`) | P3-01 | mock-ul există deja din setup, P3-01 doar îl completează; până la merge, P2 folosește versiunea de pe `main` |
+| P2 (lichiditatea are nevoie de `calcAddLiquidity`) | P1-02 | scrie `_settleFees`, `claimFees`, `pendingFees` și `_distributeFee`, care nu depind de AMMMath |
+| P3 (are nevoie de adrese reale) | P2-03 | face wallet-ul (P3-03), `sync-frontend.sh` și `contracts.js` cu adrese fictive în config |
+| P3 (`MarketResolution` are nevoie de `BaseTest`) | P2-02 → P3-05 | scrie `resolve` cu un `setUp` propriu, care face `new PredictionMarket` printr-o clonă manuală |
+| Toți (teste pe sistemul complet) | P3-05 `BaseTest` | până atunci folosesc un `setUp` propriu, simplu |
+| Toți (panourile din Faza 2 trimit tx) | P3-06 `useTx`, P2-06 `GasInfo` | lucrează pe partea de citire a panoului; P3-06 și P2-06 sunt primele task-uri FE din Faza 1 |
+| P2, P3 (`LiquidityPanel`, `PositionPanel` stau în pagina pieței) | P1-07 `MarketPage` | dezvoltă panoul separat, montat temporar în `App.jsx` cu o adresă de piață fixă; `MarketPage` e primul task al lui P1 din Faza 2 |
+| Toți (funcții reale în UI) | P1-03..04, P2-04, P3-07 | lucrează pe stub-uri: revert-ul `NotImplemented` e un test bun pentru decodarea erorilor |
 
 ---
 
 ## 7. Cine acoperă ce cerință
 
+### Partea 1: Smart contracts
+
 | Cerință | Cine | Task |
 |---|---|---|
-| Mappings, address | P1, P2 | P1-01, P2-01, P2-02 |
-| Events | P1, P2 | P1-01, P2-01, P2-02 |
-| Modifiers | P1, P2 | P1-01 (`beforeExpiry`, `inState`...), P2-01 (`onlyFactory`...) |
-| Toate tipurile de funcții | P1 | P1-01..05 (pure în `AMMMath`, payable în `buy`...) |
-| Transfer de ETH | P1, P2 | P1-03..05, P2-05 |
-| Interacțiune între contracte | P2 | P2-02 (factory → token, factory → market), P1-03 (market → token), P2-05 (market → oracol) |
-| Deploy local / testnet | P2 | P2-03, P2-07, P2-08 |
+| Mappings, address | P1, P2, P3 | P1-01 (`shares` în `MarketBase`), P2-01 (`marketOf`, `metadataCid`), P2-02 (`allowedFeeds`, `isMarket`), P2-04 (`feeDebt`, `claimable`), P3-01 (adresa feed-ului) |
+| Events | P1, P2, P3 | P1-01 (events din interfață), P1-03 (`Bought`, `Sold`), P2-01, P2-02, P2-04 (`LiquidityAdded`, `FeesClaimed`), P3-07 (`MarketResolved`, `Redeemed`) |
+| Modifiers | P1, P2, P3 | P1-01 (`beforeExpiry`, `inState`...), P2-01 (`onlyFactory`, `onlyMarketOf`), P3-07 (folosește `inState`, `nonReentrant`) |
+| Toate tipurile de funcții | P1, P2 | P1-01..04 (`external` `buy`, `public` `priceYes`, `pure` în `AMMMath`, `payable`), P2-04 (`internal` `_addLiquidity`, `private` `_settleFees`, `view` `pendingFees`) |
+| Transfer de ETH | P1, P2, P3 | P1-03/04 (`sell`, `merge`), P2-04 (`removeLiquidity`, `claimFees`), P3-07 (`redeem`) |
+| Interacțiune între contracte | P1, P2, P3 | P2-02 (factory → token, factory → market), P1-03 (market → token), P3-07 (market → oracol) |
+| Deploy local / testnet | P2, P3 | P2-03, P2-08 (anvil), P3-12 (Sepolia) |
 | *Opț.* Librării | P1 | P1-02 |
-| *Opț.* Teste | toți | P1-02, P1-06, P1-08, P2-01..06, P2-08 |
-| *Opț.* OOP + pattern-uri | P1, P2 | P1-01 (moștenire), P2-02 (Factory + Proxy EIP-1167), P2-05 (Withdrawal) |
+| *Opț.* Teste | toți | P1-02, P1-05, P1-10 (unit, fuzz, invariant); P2-01, P2-02, P2-05, P2-10 (unit, gas); P3-07, P3-08, P3-13 (unit, securitate, fork) |
+| *Opț.* OOP + pattern-uri | P1, P2, P3 | P1-01 (moștenire multiplă pe 3 module), P2-02 (Factory + Proxy EIP-1167), P2-04 și P3-07 (Withdrawal), P3-08 (CEI verificat) |
 | *Opț.* ERC | P2 | P2-01 (ERC-1155) |
-| *Opț.* Oracles | P2 | P2-05, P2-08 |
-| *Opț.* IPFS | P2 | P2-01 (uri), P2-10 (upload) |
-| Web3: provider, adresă, balanță | P3 | P3-02 |
-| Web3: tranzacții | P3 | P3-07, P3-09 |
-| *Opț.* Events (Observer) | P3 | P3-08 |
-| *Opț.* Analiza gas | P3 (+ P2 pe contracte) | P3-05, P2-09 |
-| *Opț.* Starea tranzacțiilor | P3 | P3-04 |
+| *Opț.* Oracles | P3 | P3-01, P3-07, P3-13 |
+| *Opț.* IPFS | P2 | P2-01 (`uri`), P2-07 (upload) |
+
+### Partea 2: Aplicația web3
+
+| Cerință | Cine | Task |
+|---|---|---|
+| Web3: provider, adresă, balanță | P3 | P3-03 |
+| Web3: tranzacții | toți | P1-07 (`TradePanel`), P2-07 (`CreateMarketForm`), P2-09 (`LiquidityPanel`), P3-09 (`PositionPanel`), P3-10 (`DemoPanel`) |
+| *Opț.* Events (Observer) | P1 | P1-08, P1-11 |
+| *Opț.* Analiza gas | P2 | P2-06 (frontend), P2-10 (contracte) |
+| *Opț.* Starea tranzacțiilor | P3 | P3-06 |
 
 ---
 
-## 8. Git, PR-uri și „gata”
+## 8. Echilibrul echipei
+
+Numărul de task-uri pe persoană și fază. Procentul contracte / frontend e estimat după **efort**, nu după numărul de task-uri: deploy-ul și scripturile sunt socotite la contracte, iar integrarea și documentația sunt împărțite pe măsura conținutului.
+
+| Persoană | F0 | F1 | F2 | F3 | F4 | Total | Contracte / frontend (aprox.) |
+|---|---|---|---|---|---|---|---|
+| P1 | 2 | 4 | 3 | 2 | 1 | 12 | ~60% / 40% |
+| P2 | 3 | 3 | 3 | 1 | 1 | 11 | ~65% / 35% |
+| P3 | 4 | 4 | 3 | 2 | 1 | 14 | ~60% / 40% |
+
+La P3, 6 din 14 task-uri sunt de frontend, dar cele din Faza 0 (structură, wallet) sunt mici, iar cele de contracte (`MarketResolution`, securitate, deploy Sepolia, fork) sunt mari. Dacă în practică P3 rămâne în urmă pe contracte, P1 poate prelua `PriceChart` sau P2 poate prelua `DemoPanel`.
+
+**Ce poate prezenta fiecare la evaluare:**
+
+| Persoană | Cerințe obligatorii | Cerințe opționale |
+|---|---|---|
+| P1 | tipuri de funcții (`external`, `public`, `pure`, `payable`), modifiers, events, transfer ETH (`sell`, `merge`), interacțiune market → token; web3: tranzacții (`TradePanel`) | librării (`AMMMath`), teste unit + fuzz + invariant, OOP (moștenire multiplă), **Events (Observer)** |
+| P2 | mappings + address, events, modifiers (`onlyFactory`), tipuri de funcții (`internal`, `private`), transfer ETH (`claimFees`, `removeLiquidity`), interacțiune factory → token / market, deploy local; web3: tranzacții (`CreateMarketForm`, `LiquidityPanel`) | ERC-1155, Factory + EIP-1167, Withdrawal, IPFS, teste unit, **Analiza gas** (frontend + contracte) |
+| P3 | transfer ETH (`redeem`), interacțiune market → oracol, deploy pe Sepolia + verificare; web3: provider, adresă, balanță (`Header`), tranzacții (`PositionPanel`) | Oracles (Chainlink), Withdrawal, teste de securitate + fork, **Starea tranzacțiilor** |
+
+---
+
+## 9. Git, PR-uri și „gata”
 
 **Branch-uri:** `feature/<ID>-<descriere>`, de ex. `feature/P1-03-buy-sell`.
 
@@ -278,7 +393,8 @@ flowchart TD
 **Un task e „gata” când:**
 - [ ] codul compilează și toate testele trec (inclusiv ale celorlalți);
 - [ ] are teste noi pentru ce s-a adăugat (pentru contracte);
-- [ ] comentariile respectă stilul echipei: română fără diacritice, scurte, titluri de tip `// buy`;
+- [ ] comentariile respectă stilul echipei: română fără diacritice, scurte, la persoana 1, titluri de tip `// buy`;
+- [ ] componentele de frontend folosesc `useTx`, `GasInfo` și `lib/contracts.js`, nu variante proprii;
 - [ ] PR-ul a fost aprobat și făcut merge în `main`;
 - [ ] dacă s-a schimbat API-ul, ABI-urile din frontend sunt regenerate (`scripts/sync-frontend.sh`);
 - [ ] task-ul e bifat în fișierul personal din `docs/`.
@@ -287,21 +403,23 @@ flowchart TD
 
 ---
 
-## 9. Comunicare
+## 10. Comunicare
 
 - **Zilnic**, un mesaj scurt în grup: *ce am făcut, ce fac azi, ce mă blochează*.
 - **De două ori pe săptămână**, întâlnire de 20-30 de minute (de ex. luni și joi): ce s-a terminat, ce urmează, blocaje.
 - Orice întrebare despre API sau formule se discută **în grup**, nu în privat, ca să știe toată lumea.
-- Deciziile importante (schimbare de API, renunțare la o funcționalitate) se notează în §11 de mai jos.
+- Când termini un task care deblochează pe altcineva (coloana „Deblochează”), îl anunți direct.
+- Deciziile importante (schimbare de API, renunțare la o funcționalitate) se notează în §12 de mai jos.
 
 ---
 
-## 10. Riscuri și plan B
+## 11. Riscuri și plan B
 
 | Risc | Plan B |
 |---|---|
 | Formula de vânzare cu `sqrt` dă probleme de rotunjire | P1 implementează vânzarea „după ETH dorit”: utilizatorul spune câți ETH vrea, iar contractul calculează câte acțiuni îi ia, fără `sqrt` (`a = ceilDiv(k, rA - r) - rO + r`), cu `maxTokensIn` ca protecție |
-| Lichiditatea cu tokenuri trimise înapoi e prea complicată | Varianta simplificată: `addLiquidity` permisă doar cât pool-ul e echilibrat sau doar de creator. Se notează ca limitare |
+| Lichiditatea cu tokenuri trimise înapoi e prea complicată | P2 face varianta simplificată: `addLiquidity` permisă doar cât pool-ul e echilibrat sau doar de creator. Se notează ca limitare |
+| Conflicte între module la storage | storage-ul stă **doar** în `MarketBase`; orice variabilă nouă se adaugă prin PR `[API]` la P1, niciodată în `MarketTrading` / `MarketLiquidity` / `MarketResolution` |
 | ETH insuficient pe Sepolia (faucet) | demo-ul principal e pe anvil; pe Sepolia se face doar deploy-ul, verificarea și câteva tranzacții |
 | Pinata / IPFS nu merge în frontend | metadata se urcă manual din interfața Pinata și CID-ul se lipește în formular |
 | Cineva e indisponibil o săptămână | task-urile sunt mici și au proprietar clar; ceilalți preiau după ordinea de prioritate de pe drumul critic |
@@ -309,9 +427,12 @@ flowchart TD
 
 ---
 
-## 11. Jurnal de decizii
+## 12. Jurnal de decizii
 
 | Data | Decizie | Cine a decis |
 |---|---|---|
 | ____ | Am ales tema: Prediction Market cu AMM (#6 + #13) | toți |
+| 18.12.2026 | Împărțire verticală pe 3 module: `MarketTrading` (P1), `MarketLiquidity` (P2, lichiditatea și comisioanele ies din `MarketTrading`), `MarketResolution` (P3); fiecare are modul de contract + frontend + cerință opțională FE + deploy | toți |
+| 18.12.2026 | `resolve` apelează `getRoundData(roundId - 1)` cu `try/catch` și tratează revert-ul pe un round inexistent ca `InvalidRound` (P3-01, P3-07) | toți |
+| 18.12.2026 | `_distributeFee` nu face nimic dacă `totalShares == 0` (P2-04) | toți |
 | ____ | | |
