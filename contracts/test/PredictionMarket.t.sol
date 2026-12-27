@@ -79,12 +79,8 @@ contract PredictionMarketTest is Test {
         impl.initialize{value: 1 ether}(0, token, address(feed), 3500e8, expiry, 200, creator);
     }
 
-    // stub urile dau NotImplemented pana la P1-03, P1-04, P2-04, P3-07
+    // stub urile dau NotImplemented pana la P1-04, P2-04, P3-07
     function test_Stubs_RevertNotImplemented() public {
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.buy{value: 1 ether}(0, 0);
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.sell(0, 1, 0);
         vm.expectRevert(IPredictionMarket.NotImplemented.selector);
         market.split{value: 1 ether}();
         vm.expectRevert(IPredictionMarket.NotImplemented.selector);
@@ -103,11 +99,9 @@ contract PredictionMarketTest is Test {
         market.redeem();
     }
 
+    // buy, sell si quote uri sunt testate in MarketTrading.t.sol
     function test_StubViews() public view {
         assertEq(market.priceYes(), 5e17);
         assertEq(market.pendingFees(creator), 0);
-        (uint256 out, uint256 fee) = market.quoteBuy(0, 1 ether);
-        assertEq(out, 2 ether);
-        assertEq(fee, 0.02 ether);
     }
 }
