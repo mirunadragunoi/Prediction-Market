@@ -29,9 +29,9 @@
 
 | Rol | Nume | Contracte + teste | Frontend | Cerință opțională FE | Deploy / infra |
 |---|---|---|---|---|---|
-| **P1: Trading (AMM)** | _______________ | `IPredictionMarket`, `MarketBase`, stub-urile modulelor, `PredictionMarket`, `AMMMath`, `MarketTrading`; teste unit, fuzz, invariant | `MarketList`, `MarketCard`, `useMarkets`, `MarketPage`, `TradePanel`, `ActivityFeed`, `PriceChart` | **Events** (Observer) | (prin integrare) |
-| **P2: Lichiditate, tokenuri, factory** | _______________ | `IOutcomeToken`, `OutcomeToken`, `MarketFactory`, `MarketLiquidity`; testele lor; analiza de gaz | `lib/ipfs.js`, `CreateMarketForm`, `LiquidityPanel` | **Analiza gas** (`lib/gas.js` + `GasInfo`) | `DeployLocal.s.sol` (v0 și v1), `deployments/31337.json`, `foundry.toml` |
-| **P3: Oracol, rezolvare, tranzacții** | _______________ | `IPriceFeed`, `MockPriceFeed`, `MarketResolution`; `BaseTest`, teste de securitate, fork test | structura, `useWallet`, `Header`, `lib/contracts.js`, `PositionPanel`, `lib/oracle.js`, `DemoPanel` | **Starea tranzacțiilor** (`useTx` + `errors.js` + `TxStatus`) | `Deploy.s.sol` (Sepolia + Etherscan), `deployments/11155111.json`, `scripts/sync-frontend.sh` |
+| **P1: Trading (AMM)** | Miruna | `IPredictionMarket`, `MarketBase`, stub-urile modulelor, `PredictionMarket`, `AMMMath`, `MarketTrading`; teste unit, fuzz, invariant | `MarketList`, `MarketCard`, `useMarkets`, `MarketPage`, `TradePanel`, `ActivityFeed`, `PriceChart` | **Events** (Observer) | (prin integrare) |
+| **P2: Lichiditate, tokenuri, factory** | Alin Iacob | `IOutcomeToken`, `OutcomeToken`, `MarketFactory`, `MarketLiquidity`; testele lor; analiza de gaz | `lib/ipfs.js`, `CreateMarketForm`, `LiquidityPanel` | **Analiza gas** (`lib/gas.js` + `GasInfo`) | `DeployLocal.s.sol` (v0 și v1), `deployments/31337.json`, `foundry.toml` |
+| **P3: Oracol, rezolvare, tranzacții** | Giulia | `IPriceFeed`, `MockPriceFeed`, `MarketResolution`; `BaseTest`, teste de securitate, fork test | structura, `useWallet`, `Header`, `lib/contracts.js`, `PositionPanel`, `lib/oracle.js`, `DemoPanel` | **Starea tranzacțiilor** (`useTx` + `errors.js` + `TxStatus`) | `Deploy.s.sol` (Sepolia + Etherscan), `deployments/11155111.json`, `scripts/sync-frontend.sh` |
 
 Toți trei:
 - fac review la PR-urile celorlalți;
@@ -435,4 +435,8 @@ La P3, 6 din 14 task-uri sunt de frontend, dar cele din Faza 0 (structură, wall
 | 18.12.2026 | Împărțire verticală pe 3 module: `MarketTrading` (P1), `MarketLiquidity` (P2, lichiditatea și comisioanele ies din `MarketTrading`), `MarketResolution` (P3); fiecare are modul de contract + frontend + cerință opțională FE + deploy | toți |
 | 18.12.2026 | `resolve` apelează `getRoundData(roundId - 1)` cu `try/catch` și tratează revert-ul pe un round inexistent ca `InvalidRound` (P3-01, P3-07) | toți |
 | 18.12.2026 | `_distributeFee` nu face nimic dacă `totalShares == 0` (P2-04) | toți |
+| 27.12.2026 | `LOCKED_SHARES = 1000` în `MarketBase`: la prima depunere 1000 de shares se blochează pe `address(0)` (incluse în `totalShares`), creatorul primește `amount - LOCKED_SHARES`; `amount <= LOCKED_SHARES` → `InsufficientShares` (P1-01, P2-04) | toți |
+| 27.12.2026 | Partea de comisioane a celor 1000 de shares blocate rămâne în contract (praf, neglijabil) (P2-04) | toți |
+| 27.12.2026 | `buy`, `sell`, `quoteBuy`, `quoteSell` dau `NoLiquidity` când `totalShares <= LOCKED_SHARES` (P1-03) | toți |
+| 27.12.2026 | `[API]` `addLiquidity(uint256 minShares)` și `removeLiquidity(uint256 sharesToBurn, uint256 minEthOut)`, cu `SlippageExceeded` refolosită; după rezolvare `minEthOut = 0`, retragerea dă doar tokenuri (P1-01, P2-04) | toți |
 | ____ | | |
