@@ -17,7 +17,7 @@ Faza 4:  P1-12
 
 | ID | Task | Depinde de | Deblochează | Stare |
 |---|---|---|---|---|
-| P1-01 | ⚠️ Interfață + `MarketBase` + stub-uri pentru cele 3 module + `PredictionMarket` | (nimic) | P1-04, P2-02, P2-04, P3-04, P3-07 | [ ] |
+| P1-01 | ⚠️ Interfață + `MarketBase` + stub-uri pentru cele 3 module + `PredictionMarket` | (nimic) | P1-04, P2-02, P2-04, P3-04, P3-07 | [x] |
 | P1-02 | `AMMMath` + teste unit și fuzz | (nimic) | P1-03, P2-04 | [ ] |
 | P1-03 | `buy` / `sell` / quote / preț | P1-02, P2-01 | P1-10, P2-05, P2-08, P3-08 | [ ] |
 | P1-04 | `split` / `merge` | P1-01, P2-01 | P1-10, P2-08 | [ ] |
@@ -282,9 +282,9 @@ contract PredictionMarket is MarketTrading, MarketLiquidity, MarketResolution {
 `_addLiquidity` și `_distributeFee` sunt declarate în `MarketBase` și implementate doar în `MarketLiquidity`, deci `PredictionMarket` nu trebuie să le facă `override`. Ordinea de moștenire (`MarketTrading, MarketLiquidity, MarketResolution`) dă liniarizarea C3; o explici la prezentare.
 
 **Gata când:**
-- [ ] `forge build` trece cu toate cele trei module stub;
-- [ ] `forge inspect PredictionMarket storageLayout` arată că `feed`, `expiry`, `state`, `winningOutcome`, `feeBps` sunt în slot 0;
-- [ ] PR-ul `[API] P1-01` e aprobat de P2 și P3. **Din acest moment API-ul e fixat.**
+- [x] `forge build` trece cu toate cele trei module stub;
+- [x] `forge inspect PredictionMarket storageLayout` arată că `feed`, `expiry`, `state`, `winningOutcome`, `feeBps` sunt în slot 0;
+- [x] PR-ul `[API] P1-01` e aprobat de P2 și P3. **Din acest moment API-ul e fixat.**
 
 ---
 

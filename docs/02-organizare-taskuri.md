@@ -83,7 +83,7 @@ Căile din `src/`, `test/`, `script/`, `deployments/` sunt în `contracts/`.
 | `src/market/MarketResolution.sol` | P3 (P1 creează stub-ul în Faza 0) |
 | `src/PredictionMarket.sol` | P1 |
 | `src/OutcomeToken.sol`, `src/MarketFactory.sol` | P2 |
-| `test/AMMMath.t.sol`, `test/MarketTrading.t.sol`, `test/invariant/*` | P1 |
+| `test/AMMMath.t.sol`, `test/MarketTrading.t.sol`, `test/PredictionMarket.t.sol`, `test/invariant/*` | P1 |
 | `test/OutcomeToken.t.sol`, `test/MarketFactory.t.sol`, `test/MarketLiquidity.t.sol` | P2 |
 | `test/mocks/MockPriceFeed.sol`, `test/Setup.t.sol`, `test/utils/BaseTest.sol`, `test/attackers/*` | P3 |
 | `test/MarketResolution.t.sol`, `test/Security.t.sol`, `test/Fork.t.sol` | P3 |
