@@ -37,7 +37,30 @@ contract ReserveSnooper is ERC1155Holder {
     }
 }
 
-// teste P1-03, piata creata manual pana apar factory ul (P2) si BaseTest (P3)
+// la merge reintra in merge din receive, ca sa verific nonReentrant
+contract MergeReentrant is ERC1155Holder {
+    PredictionMarket internal market;
+    bool internal attacking;
+
+    constructor(PredictionMarket _market) {
+        market = _market;
+    }
+
+    function attack() external payable {
+        market.split{value: msg.value}();
+        attacking = true;
+        market.merge(msg.value / 2);
+    }
+
+    receive() external payable {
+        if (attacking) {
+            attacking = false;
+            market.merge(msg.value);
+        }
+    }
+}
+
+// teste P1-03 si P1-04, piata creata manual pana apar factory ul (P2) si BaseTest (P3)
 // contractul de test e factory ul pt OutcomeToken
 contract MarketTradingTest is Test {
     using stdStorage for StdStorage;
@@ -240,6 +263,146 @@ contract MarketTradingTest is Test {
         assertEq(snooper.seenReserveYes(), market.reserveYes());
         assertEq(snooper.seenCollateral(), market.collateral());
         assertLt(snooper.seenReserveYes(), 10 ether);
+    }
+
+    // split si merge, P1-04
+
+    // pun state ul direct in slot 0, offset 28, pana exista resolve (P3-07)
+    function _setState(IPredictionMarket.State st) internal {
+        bytes32 slot0 = vm.load(address(market), bytes32(0));
+        uint256 cleared = uint256(slot0) & ~(uint256(0xff) << 224);
+        vm.store(address(market), bytes32(0), bytes32(cleared | (uint256(uint8(st)) << 224)));
+        assertEq(uint8(market.state()), uint8(st));
+    }
+
+    function test_Split_MintsBoth() public {
+        vm.prank(alice);
+        market.split{value: 2 ether}();
+        assertEq(token.balanceOf(alice, 0), 2 ether);
+        assertEq(token.balanceOf(alice, 1), 2 ether);
+        assertEq(market.collateral(), 12 ether);
+        // rezervele si pretul nu se schimba
+        assertEq(market.reserveYes(), 10 ether);
+        assertEq(market.reserveNo(), 10 ether);
+        assertEq(market.priceYes(), 0.5e18);
+    }
+
+    function test_SplitThenMerge_ReturnsExact() public {
+        uint256 before = alice.balance;
+        vm.startPrank(alice);
+        market.split{value: 3 ether}();
+        market.merge(3 ether);
+        vm.stopPrank();
+        assertEq(alice.balance, before);
+        assertEq(token.balanceOf(alice, 0), 0);
+        assertEq(token.balanceOf(alice, 1), 0);
+        assertEq(market.collateral(), 10 ether);
+        assertEq(address(market).balance, 10 ether);
+    }
+
+    // DA cumparat + NU din split se pot uni inapoi in eth
+    function test_Merge_AfterBuyAndSplit() public {
+        vm.startPrank(alice);
+        uint256 out = market.buy{value: 1 ether}(YES, 0);
+        market.split{value: 1 ether}();
+        uint256 before = alice.balance;
+        market.merge(1 ether);
+        vm.stopPrank();
+        assertEq(alice.balance - before, 1 ether);
+        assertEq(token.balanceOf(alice, 0), out);
+        assertGe(address(market).balance, market.collateral());
+    }
+
+    function test_Split_EmitsSplit() public {
+        vm.expectEmit(true, false, false, true, address(market));
+        emit IPredictionMarket.Split(alice, 1 ether);
+        vm.prank(alice);
+        market.split{value: 1 ether}();
+    }
+
+    function test_Merge_EmitsMerged() public {
+        vm.startPrank(alice);
+        market.split{value: 1 ether}();
+        vm.expectEmit(true, false, false, true, address(market));
+        emit IPredictionMarket.Merged(alice, 0.4 ether);
+        market.merge(0.4 ether);
+        vm.stopPrank();
+    }
+
+    function test_Merge_RevertWhen_NoTokens() public {
+        vm.prank(alice);
+        vm.expectPartialRevert(IERC1155Errors.ERC1155InsufficientBalance.selector);
+        market.merge(1 ether);
+    }
+
+    // am doar DA din buy, imi lipseste NU
+    function test_Merge_RevertWhen_OnlyOneSide() public {
+        vm.startPrank(alice);
+        uint256 out = market.buy{value: 1 ether}(YES, 0);
+        vm.expectPartialRevert(IERC1155Errors.ERC1155InsufficientBalance.selector);
+        market.merge(out);
+        vm.stopPrank();
+    }
+
+    function test_Split_RevertWhen_AfterExpiry() public {
+        vm.warp(expiry);
+        vm.prank(alice);
+        vm.expectRevert(IPredictionMarket.TradingClosed.selector);
+        market.split{value: 1 ether}();
+    }
+
+    function test_Merge_WorksAfterExpiry() public {
+        vm.prank(alice);
+        market.split{value: 1 ether}();
+        vm.warp(expiry);
+        vm.prank(alice);
+        market.merge(1 ether);
+        assertEq(token.balanceOf(alice, 0), 0);
+    }
+
+    function test_SplitMerge_RevertWhen_Zero() public {
+        vm.startPrank(alice);
+        vm.expectRevert(IPredictionMarket.ZeroAmount.selector);
+        market.split();
+        vm.expectRevert(IPredictionMarket.ZeroAmount.selector);
+        market.merge(0);
+        vm.stopPrank();
+    }
+
+    function test_SplitMerge_RevertWhen_NotOpen() public {
+        vm.prank(alice);
+        market.split{value: 1 ether}();
+        _setState(IPredictionMarket.State.Resolved);
+        vm.startPrank(alice);
+        vm.expectRevert(abi.encodeWithSelector(IPredictionMarket.WrongState.selector, IPredictionMarket.State.Resolved));
+        market.split{value: 1 ether}();
+        vm.expectRevert(abi.encodeWithSelector(IPredictionMarket.WrongState.selector, IPredictionMarket.State.Resolved));
+        market.merge(1 ether);
+        vm.stopPrank();
+    }
+
+    // receive reintra in merge, nonReentrant da revert, deci _sendEth da TransferFailed
+    function test_Merge_RevertWhen_Reentrant() public {
+        MergeReentrant attacker = new MergeReentrant(market);
+        vm.expectRevert(IPredictionMarket.TransferFailed.selector);
+        attacker.attack{value: 2 ether}();
+        assertEq(market.collateral(), 10 ether);
+        assertEq(address(market).balance, 10 ether);
+    }
+
+    function testFuzz_SplitMerge_Exact(uint256 v, uint256 m) public {
+        v = bound(v, 1, 50 ether);
+        m = bound(m, 1, v);
+        uint256 before = alice.balance;
+        vm.startPrank(alice);
+        market.split{value: v}();
+        market.merge(m);
+        vm.stopPrank();
+        assertEq(before - alice.balance, v - m);
+        assertEq(token.balanceOf(alice, 0), v - m);
+        assertEq(token.balanceOf(alice, 1), v - m);
+        assertEq(market.collateral(), 10 ether + v - m);
+        assertEq(address(market).balance, market.collateral());
     }
 
     // fuzz: dus intors nu aduce profit si piata ramane solvabila

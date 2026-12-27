@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import {MarketBase} from "./MarketBase.sol";
 import {AMMMath} from "../libraries/AMMMath.sol";
 
-// amm buy sell, split si merge raman stub uri pana la P1-04
+// amm buy sell si split merge 1:1 cu eth
 abstract contract MarketTrading is MarketBase {
     // cumpar outcome cu tot msg.value, comisionul se ia din el
     function buy(uint8 outcome, uint256 minTokensOut)
@@ -60,12 +60,26 @@ abstract contract MarketTrading is MarketBase {
         _sendEth(msg.sender, ethOut);
     }
 
-    function split() external payable {
-        revert NotImplemented();
+    // v eth devin v DA + v NU, fara pool si fara comision
+    function split() external payable nonReentrant inState(State.Open) beforeExpiry nonZero(msg.value) {
+        // collateral inainte de mint, mint ul poate apela onERC1155Received
+        collateral += msg.value;
+        emit Split(msg.sender, msg.value);
+
+        outcomeToken.mint(msg.sender, _tokenId(YES), msg.value);
+        outcomeToken.mint(msg.sender, _tokenId(NO), msg.value);
     }
 
-    function merge(uint256) external {
-        revert NotImplemented();
+    // ard amount DA + amount NU si primesc amount eth
+    // merge e permis si dupa expiry, cat piata e Open
+    function merge(uint256 amount) external nonReentrant inState(State.Open) nonZero(amount) {
+        // burn ul da revert daca n am tokenuri, nu are callback
+        outcomeToken.burn(msg.sender, _tokenId(YES), amount);
+        outcomeToken.burn(msg.sender, _tokenId(NO), amount);
+        collateral -= amount;
+        emit Merged(msg.sender, amount);
+
+        _sendEth(msg.sender, amount);
     }
 
     // preview pt frontend, aceleasi calcule ca buy fara sa modific nimic
