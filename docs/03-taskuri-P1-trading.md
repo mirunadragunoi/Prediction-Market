@@ -18,7 +18,7 @@ Faza 4:  P1-12
 | ID | Task | Depinde de | Deblochează | Stare |
 |---|---|---|---|---|
 | P1-01 | ⚠️ Interfață + `MarketBase` + stub-uri pentru cele 3 module + `PredictionMarket` | (nimic) | P1-04, P2-02, P2-04, P3-04, P3-07 | [x] |
-| P1-02 | `AMMMath` + teste unit și fuzz | (nimic) | P1-03, P2-04 | [ ] |
+| P1-02 | `AMMMath` + teste unit și fuzz | (nimic) | P1-03, P2-04 | [x] |
 | P1-03 | `buy` / `sell` / quote / preț | P1-02, P2-01 | P1-10, P2-05, P2-08, P3-08 | [ ] |
 | P1-04 | `split` / `merge` | P1-01, P2-01 | P1-10, P2-08 | [ ] |
 | P1-05 | `MarketTrading.t.sol` complet | P3-05 | M1 | [ ] |
@@ -306,19 +306,21 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 library AMMMath {
     uint256 internal constant BPS = 10_000;
 
-    // comisionul dintr o suma
+    // comisionul dintr o suma, rotunjit in sus ca sa nu pierd praf la LP uri
     function fee(uint256 amount, uint16 feeBps) internal pure returns (uint256) {
-        return amount * feeBps / BPS;
+        return Math.mulDiv(amount, feeBps, BPS, Math.Rounding.Ceil);
     }
 
     // cate actiuni primeste cumparatorul pt x eth net
+    // rezerva noua rotunjita in sus, deci out rotunjit in jos
     function calcBuy(uint256 x, uint256 rBuy, uint256 rOther) internal pure returns (uint256) {
-        uint256 newRBuy = Math.ceilDiv(rBuy * rOther, rOther + x);
+        uint256 newRBuy = Math.mulDiv(rBuy, rOther, rOther + x, Math.Rounding.Ceil);
         return rBuy + x - newRBuy;
     }
 
     // cat eth brut primeste vanzatorul pt a actiuni
     // r^2 - r(rSell + rOther + a) + a*rOther = 0, iau radacina mica
+    // d >= (rOther - a)^2 >= 0, deci nu fac underflow
     function calcSell(uint256 a, uint256 rSell, uint256 rOther) internal pure returns (uint256) {
         uint256 b = rSell + rOther + a;
         uint256 d = b * b - 4 * a * rOther;
@@ -328,29 +330,30 @@ library AMMMath {
 
     // pretul DA scalat 1e18
     function priceYes(uint256 rYes, uint256 rNo) internal pure returns (uint256) {
-        return rNo * 1e18 / (rYes + rNo);
+        return Math.mulDiv(rNo, 1e18, rYes + rNo);
     }
 
     // adaug x eth fara sa schimb pretul, 01 sectiunea 6.6
+    // ce intra in pool rotunjesc in sus, shares urile in jos
     function calcAddLiquidity(uint256 x, uint256 rYes, uint256 rNo, uint256 total)
         internal
         pure
         returns (uint256 addYes, uint256 addNo, uint256 minted)
     {
         uint256 max = rYes > rNo ? rYes : rNo;
-        addYes = x * rYes / max;
-        addNo = x * rNo / max;
-        minted = x * total / max;
+        addYes = Math.mulDiv(x, rYes, max, Math.Rounding.Ceil);
+        addNo = Math.mulDiv(x, rNo, max, Math.Rounding.Ceil);
+        minted = Math.mulDiv(x, total, max);
     }
 
-    // partea din rezerve pt s shares
+    // partea din rezerve pt s shares, rotunjita in jos
     function calcRemoveLiquidity(uint256 s, uint256 rYes, uint256 rNo, uint256 total)
         internal
         pure
         returns (uint256 outYes, uint256 outNo)
     {
-        outYes = rYes * s / total;
-        outNo = rNo * s / total;
+        outYes = Math.mulDiv(rYes, s, total);
+        outNo = Math.mulDiv(rNo, s, total);
     }
 }
 ```

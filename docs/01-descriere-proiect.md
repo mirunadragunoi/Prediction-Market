@@ -247,7 +247,7 @@ Fiecare ETH intrat creează exact o pereche DA + NU, deci la final banii ajung e
 Utilizatorul trimite `v` ETH pentru outcome-ul `o`:
 
 ```
-fee = v * feeBps / 10000           // feeBps = 200 (2%)
+fee = ceil(v * feeBps / 10000)     // feeBps = 200 (2%), rotunjit in sus, in favoarea pool-ului
 x   = v - fee
 k   = rO * rA                       // rO = rezerva outcome-ului cumparat, rA = cealalta
 rO' = ceilDiv(k, rA + x)            // rotunjire in sus, in favoarea pool-ului
@@ -271,7 +271,7 @@ Utilizatorul dă `a` acțiuni din outcome-ul `o` și primește `r` ETH brut. Poo
 ```
 
 - `sqrt` vine din `OpenZeppelin Math.sqrt` cu `Math.Rounding.Ceil`, ca `r` să iasă rotunjit **în jos**, în favoarea pool-ului.
-- Apoi `fee = r * feeBps / 10000`, iar utilizatorul primește `r - fee`.
+- Apoi `fee = ceil(r * feeBps / 10000)` (rotunjit în sus, ca la `buy`), iar utilizatorul primește `r - fee`.
 - Dacă suma primită e sub `minEthOut`, revert.
 
 Noile valori: `rO' = rO + a - r`, `rA' = rA - r`, `collateral -= r`.
@@ -296,13 +296,15 @@ Sunt utile pentru utilizatorii avansați și pentru LP-uri. Arbitrajul se poate 
 
 ```
 max     = max(reserveYes, reserveNo)
-addYes  = x * reserveYes / max
-addNo   = x * reserveNo  / max
+addYes  = ceil(x * reserveYes / max)   // rotunjit in sus, ramane in pool
+addNo   = ceil(x * reserveNo  / max)
 sendYes = x - addYes          // trimise LP-ului ca tokenuri
 sendNo  = x - addNo           // una dintre ele e mereu 0
-shares  = x * totalShares / max
+shares  = x * totalShares / max        // rotunjit in jos
 collateral += x
 ```
+
+Rotunjirile sunt în favoarea pool-ului: `addYes` și `addNo` în sus (LP-ul primește cu cel mult 1 wei mai puțin în tokenuri), `shares` în jos.
 
 Dacă `shares < minShares`, revert `SlippageExceeded(shares, minShares)`.
 
