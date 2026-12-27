@@ -80,7 +80,7 @@ Proiectul combină două teme de nivel **avansat** din lista de exemple:
 
 **1. Carla creează piața** *„ETH ≥ 4000 $ la 31.01.2027 12:00 UTC?”*. Încarcă descrierea pe IPFS și depune **10 ETH** lichiditate inițială.
 - Pool-ul pornește cu `rezervaDA = 10`, `rezervaNU = 10`, deci prețul DA e 50%.
-- Carla primește **10 LP shares**.
+- Carla primește **10 LP shares** (mai puțin 1000 wei de shares, blocate permanent; vezi §6.6).
 
 **2. Alice crede că ETH va crește și cumpără DA cu 1 ETH.**
 - Comision 2%: 0.02 ETH merge la LP-uri, rămân 0.98 ETH.
@@ -100,7 +100,7 @@ Proiectul combină două teme de nivel **avansat** din lista de exemple:
 
 **5. Răscumpărare.**
 - Alice apelează `redeem()`: cele 1.8725 DA se ard și primește **1.8725 ETH** (a investit 1 ETH).
-- Carla și Bob apelează `removeLiquidity()`, primesc partea lor din rezerve și o răscumpără, apoi `claimFees()` pentru comisioane.
+- Carla și Bob apelează `removeLiquidity(shares, minEthOut)`, primesc partea lor din rezerve și o răscumpără, apoi `claimFees()` pentru comisioane.
 
 **Verificare de bun-simț:** dacă Alice ar fi vândut imediat cele 1.8725 DA, ar fi primit înapoi exact 0.98 ETH brut și 0.9604 ETH după comision. Un drum dus-întors costă doar comisioanele, deci nu se pot face bani din nimic.
 
@@ -285,9 +285,14 @@ Sunt utile pentru utilizatorii avansați și pentru LP-uri. Arbitrajul se poate 
 
 ### 6.6 Lichiditate
 
-**Prima depunere** (la creare, prin `initialize`): `reserveYes = reserveNo = x`, `shares = x`. Probabilitatea inițială e de 50%.
+**Prima depunere** (la creare, prin `initialize`): `reserveYes = reserveNo = x`, `totalShares = x`. Probabilitatea inițială e de 50%.
 
-**Depunerile următoare** (`addLiquidity`, `x` ETH): pool-ul trebuie să-și păstreze proporția, deci prețul nu se schimbă:
+- `LOCKED_SHARES = 1000` (wei de shares) se blochează permanent, atribuite lui `address(0)` și incluse în `totalShares`; creatorul primește `x - LOCKED_SHARES`. Așa pool-ul nu ajunge niciodată complet gol și nu se poate manipula raportul shares / rezerve când `totalShares` e foarte mic.
+- Dacă `x <= LOCKED_SHARES`, revert `InsufficientShares` (factory-ul cere oricum `MIN_LIQUIDITY = 0.01 ether`).
+- `buy`, `sell`, `quoteBuy`, `quoteSell` dau revert `NoLiquidity` când `totalShares <= LOCKED_SHARES` (au rămas doar shares-urile blocate).
+- Partea de comisioane care revine shares-urilor blocate rămâne în contract (praf, neglijabil).
+
+**Depunerile următoare** (`addLiquidity(minShares)`, `x` ETH): pool-ul trebuie să-și păstreze proporția, deci prețul nu se schimbă:
 
 ```
 max     = max(reserveYes, reserveNo)
@@ -299,7 +304,9 @@ shares  = x * totalShares / max
 collateral += x
 ```
 
-**Retragerea** (`removeLiquidity(s)`):
+Dacă `shares < minShares`, revert `SlippageExceeded(shares, minShares)`.
+
+**Retragerea** (`removeLiquidity(s, minEthOut)`):
 
 ```
 outYes = reserveYes * s / totalShares
@@ -307,7 +314,8 @@ outNo  = reserveNo  * s / totalShares
 ```
 
 - Cât piața e `Open`, partea comună `min(outYes, outNo)` se transformă automat în ETH (merge). Restul se trimite ca tokenuri.
-- După `Resolved` sau `Cancelled`, se trimit doar tokenuri, iar LP-ul apelează apoi `redeem()`.
+- Dacă ETH-ul primit e sub `minEthOut`, revert `SlippageExceeded(ethOut, minEthOut)`.
+- După `Resolved` sau `Cancelled`, se trimit doar tokenuri, iar LP-ul apelează apoi `redeem()`. Atunci `minEthOut` se pune 0, pentru că retragerea nu dă ETH.
 
 ### 6.7 Comisioanele LP fără bucle
 
@@ -383,6 +391,7 @@ interface IPredictionMarket {
     event Redeemed(address indexed user, uint256 yesBurned, uint256 noBurned, uint256 payout);
 
     // errors
+    // SlippageExceeded e folosita si pt minShares la addLiquidity si minEthOut la removeLiquidity
     error InvalidOutcome();
     error ZeroAmount();
     error TradingClosed();
@@ -413,8 +422,9 @@ interface IPredictionMarket {
     function merge(uint256 amount) external;
 
     // lichiditate
-    function addLiquidity() external payable returns (uint256 sharesMinted);
-    function removeLiquidity(uint256 sharesToBurn) external;
+    // dupa rezolvare minEthOut se pune 0, retragerea da doar tokenuri
+    function addLiquidity(uint256 minShares) external payable returns (uint256 sharesMinted);
+    function removeLiquidity(uint256 sharesToBurn, uint256 minEthOut) external;
     function claimFees() external returns (uint256 amount);
 
     // rezolvare
@@ -429,6 +439,8 @@ interface IPredictionMarket {
     function pendingFees(address provider) external view returns (uint256);
 }
 ```
+
+`MarketBase` are și constanta `LOCKED_SHARES = 1000` (`internal`, §6.6).
 
 Pe lângă acestea, variabilele publice din `MarketBase` au getter-e automate: `feed`, `expiry`, `state`, `winningOutcome`, `feeBps`, `strike`, `marketId`, `outcomeToken`, `reserveYes`, `reserveNo`, `collateral`, `totalShares`, `shares(address)`.
 

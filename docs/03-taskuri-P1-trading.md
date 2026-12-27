@@ -65,6 +65,9 @@ abstract contract MarketBase is Initializable, ReentrancyGuardTransient, IPredic
     uint8 internal constant YES = 0;
     uint8 internal constant NO = 1;
 
+    // shares blocate la prima depunere pe address(0), ca pool ul sa nu ajunga niciodata gol
+    uint256 internal constant LOCKED_SHARES = 1000;
+
     // slot 0 pachetat 20 + 8 + 1 + 1 + 2 bytes
     IPriceFeed public feed;
     uint64 public expiry;
@@ -148,7 +151,8 @@ abstract contract MarketBase is Initializable, ReentrancyGuardTransient, IPredic
 **Stub-urile.** Fiecare funcție din interfață care ține de un modul:
 - funcțiile care modifică ceva fac `revert NotImplemented()`;
 - view-urile întorc valori plauzibile, ca frontend-ul să aibă ce afișa;
-- `_addLiquidity` e implementată simplu încă de acum (ca la prima depunere), ca `createMarket` să meargă din prima zi;
+- `_addLiquidity` e implementată simplu încă de acum (ca la prima depunere, cu `LOCKED_SHARES` blocate pe `address(0)`), ca `createMarket` să meargă din prima zi;
+- în comentariile stub-urilor `buy` / `sell` / `quoteBuy` / `quoteSell` notezi regula `NoLiquidity` când `totalShares <= LOCKED_SHARES`, pentru P1-03;
 - `_distributeFee` e goală: comisionul rămâne în contract până îl distribuie P2, deci tu poți face `buy` fără să aștepți lichiditatea.
 
 **`MarketTrading.sol`** (al tău):
@@ -202,11 +206,13 @@ import {MarketBase} from "./MarketBase.sol";
 
 // lichiditate si comisioane lp, stub uri pana la P2-04
 abstract contract MarketLiquidity is MarketBase {
-    function addLiquidity() external payable returns (uint256) {
+    // P2-04: revert SlippageExceeded daca shares primite < minShares
+    function addLiquidity(uint256) external payable returns (uint256) {
         revert NotImplemented();
     }
 
-    function removeLiquidity(uint256) external {
+    // P2-04: revert SlippageExceeded daca eth primit < minEthOut, dupa rezolvare minEthOut e 0
+    function removeLiquidity(uint256, uint256) external {
         revert NotImplemented();
     }
 
@@ -219,14 +225,18 @@ abstract contract MarketLiquidity is MarketBase {
     }
 
     // stub bun pt prima depunere
+    // blochez LOCKED_SHARES pe address(0), creatorul primeste restul
     function _addLiquidity(address provider, uint256 amount) internal override returns (uint256) {
+        if (amount <= LOCKED_SHARES) revert InsufficientShares();
+        uint256 minted = amount - LOCKED_SHARES;
         reserveYes += amount;
         reserveNo += amount;
         collateral += amount;
         totalShares += amount;
-        shares[provider] += amount;
-        emit LiquidityAdded(provider, amount, amount);
-        return amount;
+        shares[address(0)] += LOCKED_SHARES;
+        shares[provider] += minted;
+        emit LiquidityAdded(provider, amount, minted);
+        return minted;
     }
 
     // stub, comisionul ramane in contract pana la P2-04
@@ -376,7 +386,7 @@ Fuzz tests (`bound()` pe intrări între `1e15` și `1e24`):
 **Fișier:** `src/market/MarketTrading.sol`
 
 Algoritmul pentru `buy(outcome, minTokensOut)`, cu modifiers `nonReentrant inState(State.Open) beforeExpiry validOutcome(outcome) nonZero(msg.value)`:
-1. `if (totalShares == 0) revert NoLiquidity();`
+1. `if (totalShares <= LOCKED_SHARES) revert NoLiquidity();` (rămân doar shares-urile blocate, `01` §6.6). La fel în `sell`, `quoteBuy`, `quoteSell`.
 2. `f = AMMMath.fee(msg.value, feeBps)`, `x = msg.value - f`.
 3. `(rO, rA)` = rezerva outcome-ului cumpărat și cealaltă.
 4. `out = AMMMath.calcBuy(x, rO, rA)`, apoi `if (out < minTokensOut) revert SlippageExceeded(out, minTokensOut);`
