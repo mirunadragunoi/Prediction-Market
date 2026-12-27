@@ -2,17 +2,62 @@
 pragma solidity ^0.8.24;
 
 import {MarketBase} from "./MarketBase.sol";
+import {AMMMath} from "../libraries/AMMMath.sol";
 
-// amm buy sell split merge, stub uri pana la P1-03 si P1-04
+// amm buy sell, split si merge raman stub uri pana la P1-04
 abstract contract MarketTrading is MarketBase {
-    // P1-03: revert NoLiquidity daca totalShares <= LOCKED_SHARES
-    function buy(uint8, uint256) external payable returns (uint256) {
-        revert NotImplemented();
+    // cumpar outcome cu tot msg.value, comisionul se ia din el
+    function buy(uint8 outcome, uint256 minTokensOut)
+        external
+        payable
+        nonReentrant
+        inState(State.Open)
+        beforeExpiry
+        validOutcome(outcome)
+        nonZero(msg.value)
+        returns (uint256 out)
+    {
+        _requireLiquidity();
+        uint256 f;
+        uint256 x;
+        (out, f, x) = _quoteBuy(outcome, msg.value);
+        if (out < minTokensOut) revert SlippageExceeded(out, minTokensOut);
+
+        // effects si event inainte de mint, mint ul poate apela onERC1155Received
+        (uint256 rO, uint256 rA) = _reserves(outcome);
+        _setReserves(outcome, rO + x - out, rA + x);
+        collateral += x;
+        _distributeFee(f);
+        emit Bought(msg.sender, outcome, msg.value, f, out, priceYes());
+
+        outcomeToken.mint(msg.sender, _tokenId(outcome), out);
     }
 
-    // P1-03: revert NoLiquidity daca totalShares <= LOCKED_SHARES
-    function sell(uint8, uint256, uint256) external returns (uint256) {
-        revert NotImplemented();
+    // vand tokensIn actiuni, primesc eth net de comision
+    function sell(uint8 outcome, uint256 tokensIn, uint256 minEthOut)
+        external
+        nonReentrant
+        inState(State.Open)
+        beforeExpiry
+        validOutcome(outcome)
+        nonZero(tokensIn)
+        returns (uint256 ethOut)
+    {
+        _requireLiquidity();
+        uint256 f;
+        uint256 r;
+        (ethOut, f, r) = _quoteSell(outcome, tokensIn);
+        if (ethOut < minEthOut) revert SlippageExceeded(ethOut, minEthOut);
+
+        // effects si event inainte de burn si de transferul de eth
+        (uint256 rO, uint256 rA) = _reserves(outcome);
+        _setReserves(outcome, rO + tokensIn - r, rA - r);
+        collateral -= r;
+        _distributeFee(f);
+        emit Sold(msg.sender, outcome, tokensIn, ethOut, f, priceYes());
+
+        outcomeToken.burn(msg.sender, _tokenId(outcome), tokensIn);
+        _sendEth(msg.sender, ethOut);
     }
 
     function split() external payable {
@@ -23,18 +68,69 @@ abstract contract MarketTrading is MarketBase {
         revert NotImplemented();
     }
 
-    // valori de proba pt frontend
-    // P1-03: revert NoLiquidity daca totalShares <= LOCKED_SHARES
-    function quoteBuy(uint8, uint256 ethIn) external pure returns (uint256, uint256) {
-        return (ethIn * 2, ethIn / 50);
+    // preview pt frontend, aceleasi calcule ca buy fara sa modific nimic
+    function quoteBuy(uint8 outcome, uint256 ethIn)
+        external
+        view
+        validOutcome(outcome)
+        returns (uint256 tokensOut, uint256 fee)
+    {
+        _requireLiquidity();
+        (tokensOut, fee,) = _quoteBuy(outcome, ethIn);
     }
 
-    // P1-03: revert NoLiquidity daca totalShares <= LOCKED_SHARES
-    function quoteSell(uint8, uint256 tokensIn) external pure returns (uint256, uint256) {
-        return (tokensIn / 2, tokensIn / 100);
+    function quoteSell(uint8 outcome, uint256 tokensIn)
+        external
+        view
+        validOutcome(outcome)
+        returns (uint256 ethOut, uint256 fee)
+    {
+        _requireLiquidity();
+        (ethOut, fee,) = _quoteSell(outcome, tokensIn);
     }
 
-    function priceYes() public pure returns (uint256) {
-        return 5e17;
+    // pretul DA scalat 1e18
+    function priceYes() public view returns (uint256) {
+        return AMMMath.priceYes(reserveYes, reserveNo);
+    }
+
+    // au ramas doar shares urile blocate, 01 sectiunea 6.6
+    function _requireLiquidity() internal view {
+        if (totalShares <= LOCKED_SHARES) revert NoLiquidity();
+    }
+
+    // out = actiuni primite, f = comision, x = eth net care intra in pool
+    function _quoteBuy(uint8 outcome, uint256 ethIn) internal view returns (uint256 out, uint256 f, uint256 x) {
+        f = AMMMath.fee(ethIn, feeBps);
+        x = ethIn - f;
+        (uint256 rO, uint256 rA) = _reserves(outcome);
+        out = AMMMath.calcBuy(x, rO, rA);
+    }
+
+    // ethOut = eth net pt vanzator, f = comision, r = eth brut scos din pool
+    function _quoteSell(uint8 outcome, uint256 tokensIn)
+        internal
+        view
+        returns (uint256 ethOut, uint256 f, uint256 r)
+    {
+        (uint256 rO, uint256 rA) = _reserves(outcome);
+        r = AMMMath.calcSell(tokensIn, rO, rA);
+        f = AMMMath.fee(r, feeBps);
+        ethOut = r - f;
+    }
+
+    // rezerva outcome ului si a celuilalt
+    function _reserves(uint8 outcome) internal view returns (uint256 rO, uint256 rA) {
+        return outcome == YES ? (reserveYes, reserveNo) : (reserveNo, reserveYes);
+    }
+
+    function _setReserves(uint8 outcome, uint256 rO, uint256 rA) internal {
+        if (outcome == YES) {
+            reserveYes = rO;
+            reserveNo = rA;
+        } else {
+            reserveNo = rO;
+            reserveYes = rA;
+        }
     }
 }
