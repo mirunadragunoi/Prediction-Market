@@ -7,6 +7,19 @@ const EMPTY = { markets: [], clockOffset: 0 };
 
 const wallClock = () => Math.floor(Date.now() / 1000);
 
+// pe anvil timpul din lant poate fi inaintea ceasului, dupa evm_increaseTime
+export const chainOffset = (blockTimestamp) => Math.max(0, blockTimestamp - wallClock());
+
+// ora din lant, merge inainte si fara o citire noua, ca sa scada timpul ramas
+export function useNow(offset) {
+  const [clock, setClock] = useState(wallClock);
+  useEffect(() => {
+    const timer = setInterval(() => setClock(wallClock()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return clock + offset;
+}
+
 // citesc toate pietele la acelasi bloc, ca pretul si rezervele sa se potriveasca intre ele
 // getMarket(address, runner) e cel din lib/contracts.js
 export async function loadMarkets({ factory, token, provider, getMarket }) {
@@ -21,7 +34,7 @@ export async function loadMarkets({ factory, token, provider, getMarket }) {
   return { markets, blockNumber: block.number, timestamp: block.timestamp };
 }
 
-async function loadMarket(market, address, token, at) {
+export async function loadMarket(market, address, token, at) {
   const [marketId, feed, strike, expiry, state, winningOutcome, priceYes, reserveYes, reserveNo, collateral] =
     await Promise.all([
       market.marketId(at),
@@ -80,7 +93,7 @@ export function useMarkets({ factory, token, provider, getMarket }) {
   const [metadata, setMetadata] = useState({});
   const [loading, setLoading] = useState(ready);
   const [error, setError] = useState(null);
-  const [clock, setClock] = useState(wallClock);
+  const now = useNow(data.clockOffset);
   const lastRequest = useRef(0);
 
   // dupa asta, raspunsul unei citiri pornite deja nu mai conteaza
@@ -96,10 +109,7 @@ export function useMarkets({ factory, token, provider, getMarket }) {
     try {
       const { markets, timestamp } = await loadMarkets({ factory, token, provider, getMarket });
       if (!isCurrent()) return;
-      const wall = wallClock();
-      // pe anvil timpul din lant poate fi inaintea ceasului, dupa evm_increaseTime
-      setData({ markets, clockOffset: Math.max(0, timestamp - wall) });
-      setClock(wall);
+      setData({ markets, clockOffset: chainOffset(timestamp) });
       setError(null);
       // ipfs poate fi lent, deci arat lista si pun titlurile pe masura ce vin
       for (const { cid } of markets) {
@@ -126,11 +136,5 @@ export function useMarkets({ factory, token, provider, getMarket }) {
     };
   }, [refresh, cancelPending]);
 
-  // timpul ramas scade si fara o citire noua
-  useEffect(() => {
-    const timer = setInterval(() => setClock(wallClock()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  return { markets: data.markets, metadata, now: clock + data.clockOffset, ready, loading, error, refresh };
+  return { markets: data.markets, metadata, now, ready, loading, error, refresh };
 }

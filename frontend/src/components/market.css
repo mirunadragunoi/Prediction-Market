@@ -118,3 +118,24 @@
 .market-error {
   color: var(--no);
 }
+
+.activity-feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+.activity-feed li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.activity-mine {
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
