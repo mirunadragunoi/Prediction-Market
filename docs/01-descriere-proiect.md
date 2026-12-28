@@ -325,11 +325,14 @@ Același principiu ca la staking (tema #23): un acumulator global de comision pe
 
 ```
 la fiecare trade:  accFeePerShare += fee * 1e18 / totalShares
-pending(u)       = shares[u] * accFeePerShare / 1e18 - feeDebt[u]
+comisioane noi(u) = shares[u] * (accFeePerShare - feeDebt[u]) / 1e18
+pendingFees(u)    = claimable[u] + comisioane noi(u)
 ```
 
-- La fiecare schimbare de `shares[u]`, ce s-a acumulat se mută întâi în `claimable[u]`, apoi se actualizează `feeDebt[u]`.
-- `claimFees()` trimite `claimable[u] + pending(u)` prin **withdrawal pattern**.
+- `feeDebt[u]` ține valoarea lui `accFeePerShare` de la ultima actualizare a lui `u`, nu o sumă în wei.
+- Înainte de fiecare schimbare de `shares[u]`, comisioanele noi se mută în `claimable[u]`, apoi `feeDebt[u] = accFeePerShare`.
+- Se rotunjește o singură dată, în jos, deci contractul nu datorează niciodată mai mult decât a încasat. Diferența de câțiva wei rămâne în contract.
+- `claimFees()` mută comisioanele noi în `claimable[u]`, îl pune pe 0 și trimite suma prin **withdrawal pattern**.
 
 ### 6.8 Rezolvarea prin oracol
 
