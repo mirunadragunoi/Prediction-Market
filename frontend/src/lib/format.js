@@ -77,6 +77,15 @@ export function formatTimeLeft(expirySeconds, nowSeconds = Math.floor(Date.now()
   return "<1m";
 }
 
+// de cand s a intamplat ceva: "acum 2 min", "acum 3h", "chiar acum"
+export function formatTimeAgo(seconds, nowSeconds = Math.floor(Date.now() / 1000)) {
+  const passed = Number(toBigInt(nowSeconds) - toBigInt(seconds));
+  if (passed < 60) return "chiar acum";
+  if (passed < 3600) return `acum ${Math.floor(passed / 60)} min`;
+  if (passed < 86400) return `acum ${Math.floor(passed / 3600)}h`;
+  return `acum ${Math.floor(passed / 86400)}z`;
+}
+
 // data expirarii, local si in utc: { local: "31.01.2027, 14:00", utc: "31.01.2027 12:00 UTC" }
 export function formatDate(seconds) {
   const date = new Date(Number(toBigInt(seconds)) * 1000);
