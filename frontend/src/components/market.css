@@ -1,0 +1,120 @@
+/* stiluri pt lista si pagina pietei, culorile de baza vin din index.css */
+.market-list {
+  --yes: #15803d;
+  --no: #b91c1c;
+  padding: 24px;
+  text-align: left;
+}
+
+@media (prefers-color-scheme: dark) {
+  .market-list {
+    --yes: #4ade80;
+    --no: #f87171;
+  }
+}
+
+.market-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.market-chip {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.market-chip[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.market-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.market-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.market-card:hover {
+  border-color: var(--accent-border);
+}
+
+.market-card:focus-visible,
+.market-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.market-card-top,
+.market-odds {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.market-card-title {
+  color: var(--text-h);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.market-status-expired,
+.market-status-resolved {
+  color: var(--text-h);
+}
+
+.market-odds {
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.market-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--no);
+}
+
+.market-bar-yes {
+  display: block;
+  height: 100%;
+  background: var(--yes);
+}
+
+.market-card-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.market-error {
+  color: var(--no);
+}
