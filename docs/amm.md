@@ -1,8 +1,8 @@
 # AMM-ul pieței de predicție
 
-> **Ciornă** (parte din P1-12). Secțiunile marcate „TODO după P2/P3” se completează după ce sunt gata lichiditatea, rezolvarea și invariant tests.
+> **Ciornă** (parte din P1-12). Ce e marcat „TODO după P3” se completează după ce e gata rezolvarea (P3-07).
 
-Codul descris aici: `contracts/src/libraries/AMMMath.sol` (formulele) și `contracts/src/market/MarketTrading.sol` (`buy`, `sell`, `split`, `merge`, quote-uri, preț). Exemplul numeric e cel din `01-descriere-proiect.md` §4.
+Codul descris aici: `contracts/src/libraries/AMMMath.sol` (formulele) și `contracts/src/market/MarketTrading.sol` (`buy`, `sell`, `split`, `merge`, quote-uri, preț). Comisioanele LP sunt în `contracts/src/market/MarketLiquidity.sol`. Exemplul numeric e cel din `01-descriere-proiect.md` §4.
 
 ## 1. Pe scurt
 
@@ -143,9 +143,23 @@ La prima depunere (`initialize`), `LOCKED_SHARES = 1000` wei de shares se atribu
 
 **Ce previn:**
 - **Pool gol.** `totalShares` nu ajunge niciodată la 0, deci rezervele nu ajung la 0, iar `priceYes` și formulele nu împart la 0.
-- **Manipularea raportului shares / rezerve (atacul „primului depunător”).** Fără shares blocate, cineva ar putea retrage aproape tot, să rămână cu 1 wei de shares și apoi să umfle rezervele raportate la acel wei prin tranzacții. Următorul LP ar primi, din cauza rotunjirii în jos, 0 shares pentru depunerea lui, iar atacatorul i-ar lua banii. Cu 1000 wei blocați, raportul nu mai poate fi împins până acolo.
+- **Furtul depunerii următoare (atacul „primului depunător”).** Fără shares blocate, cineva ar putea rămâne cu 1 wei de shares, să umfle rezervele prin tranzacții și să ia aproape toată depunerea următorului LP, care ar primi 0 shares din cauza rotunjirii în jos. Cu 1000 de shares blocate, plus revert-ul `InsufficientShares` când ies 0 shares, atacul nu mai aduce câștig.
 
-**Regula `NoLiquidity`:** `buy`, `sell`, `quoteBuy`, `quoteSell` dau revert dacă `totalShares <= LOCKED_SHARES`, adică au rămas doar shares-urile blocate. Pe un pool cu rezerve de câteva sute de wei, prețul ar sări de la 1% la 99% cu orice tranzacție, iar rotunjirile ar domina calculul. Mai bine refuzăm tranzacția decât să executăm un preț absurd.
+**Ce nu previn.** Raportul shares / rezerve și prețul se pot în continuare împinge la extrem, dacă singurul LP retrage aproape tot. Exemplu măsurat pe contracte, cu o piață de 10 ETH: creatorul își retrage toate shares-urile în afară de una (rămân 1001 în total), apoi cumpără NU de 10 ETH.
+
+| | Valoare |
+|---|---:|
+| `reserveYes` / `reserveNo` | 9.8 ETH / 1 wei |
+| `priceYes()` | **0** (rotunjit în jos) |
+| shares primite pentru 5 ETH depuși | **510** |
+| recuperat la retragerea imediată (cu `merge`) | 4.9954 ETH din 5 |
+| depunere de 0.009 ETH | revert `InsufficientShares` |
+
+- **Pierderea LP-ului nou e mică, dar nu zero:** cel mult valoarea unui share, aici aproximativ 0.0098 ETH. `minShares` din `addLiquidity` îl apără dacă starea se schimbă înainte să intre tranzacția lui.
+- **`priceYes()` poate fi exact 0.** Rezervele rămân peste 0, deci nu se împarte la 0 în contract, dar frontend-ul trebuie să suporte prețul 0, iar „preț > 0” nu e un invariant.
+- **Solvabilitatea nu e afectată:** invarianții din §6 rămân valabili și în starea asta.
+
+**Regula `NoLiquidity`:** `buy`, `sell`, `quoteBuy`, `quoteSell` dau revert dacă `totalShares <= LOCKED_SHARES`, adică au rămas doar shares-urile blocate. Pe un pool cu rezerve de aproximativ 1000 de wei, orice tranzacție ar împinge prețul la extrem, iar rotunjirile ar domina calculul. Regula oprește doar cazul în care nu mai e niciun LP: cu un singur share în plus față de cele blocate, tranzacțiile merg (exemplul de mai sus).
 
 ## 5. CEI și `nonReentrant`
 
@@ -189,48 +203,124 @@ Librăria e `internal`, deci testele trec printr-un contract harness care expune
 - `calcAddLiquidity`: prețul nu se schimbă (în limita rotunjirii), `addYes, addNo ≤ x`, rezerva mai mare primește exact `x`;
 - `calcRemoveLiquidity`: nu dă mai mult decât rezervele.
 
-### `test/MarketTrading.t.sol`: 31 de teste
+### `test/MarketTrading.t.sol`: 42 de teste
 
-Piața se creează direct în `setUp` (`OutcomeToken`, clonă de `PredictionMarket`, `initialize` cu 10 ETH), până apar factory-ul (P2-02) și `BaseTest` (P3-05).
+Piața se creează prin `MarketFactory` real, cu 10 ETH.
 - exemplul din `01` §4: 1 ETH → ≈ 1.8725 DA, preț ≈ 54.7%, vânzare înapoi ≈ 0.9604 ETH;
 - quote-urile coincid cu tranzacțiile reale;
 - events `Bought`, `Sold`, `Split`, `Merged` cu toate argumentele;
-- toate erorile: `SlippageExceeded`, `TradingClosed`, `InvalidOutcome`, `ZeroAmount`, `NoLiquidity`, `WrongState`, `ERC1155InsufficientBalance`, `TransferFailed` la reintrare;
-- split + merge întorc exact suma, merge e permis și după `expiry`;
-- balanța ETH a pieței ≥ `collateral` (comisioanele rămân în contract cât `_distributeFee` e stub);
-- 2 teste fuzz: dus-întors pe piață fără profit și solvabil; split/merge parțial cu sume exacte.
+- toate erorile: `SlippageExceeded`, `TradingClosed`, `InvalidOutcome`, `ZeroAmount`, `NoLiquidity` (după `removeLiquidity` real), `WrongState`, `ERC1155InsufficientBalance`, `TransferFailed` la reintrare;
+- split + merge întorc exact suma, fără comision; merge e permis și după `expiry`;
+- comisioanele din `buy` și `sell` ajung în `pendingFees`, iar după `claimFees` rămân în contract doar `collateral` și câțiva wei;
+- cazuri limită: 1 wei (e tot comision, deci 0 acțiuni), 1 000 000 ETH pe un pool de 10 ETH, tranzacții la preț peste 99%;
+- 3 teste fuzz: dus-întors fără profit și solvabil; split/merge parțial cu sume exacte; comisioanele strânse egale cu cele din quote-uri.
+
+`WrongState` e testat cu starea scrisă direct în storage (`vm.store`), până există `resolve` (P3-07).
+
+Acoperire (`forge coverage`): 100% linii și ramuri pe `AMMMath.sol` și `MarketTrading.sol`.
+
+### `test/invariant/`: trading și lichiditate
+
+`Handler.sol` execută acțiuni la întâmplare cu 4 utilizatori: `buy`, `sell`, `split`, `merge`, `addLiquidity`, `removeLiquidity`, `claimFees` și salt în timp, mereu înainte de `expiry`. După fiecare acțiune se verifică:
+
+| Invariant | Ce înseamnă |
+|---|---|
+| `reserveYes + totalSupply(DA) == collateral` | fiecare DA e garantat cu 1 ETH |
+| `reserveNo + totalSupply(NU) == collateral` | la fel pentru NU |
+| `balanța >= collateral` | piața e solvabilă |
+| `balanța >= collateral + comisioane neretrase` | și LP-urile pot fi plătite |
+| `ETH depus − ETH retras == balanța` | nu apare și nu dispare ETH |
+
+Rezultat: 256 de rulări × 50 de acțiuni = **12 800 de apeluri**, toți invarianții trec, fără niciun revert neașteptat (`fail-on-revert` e pornit).
+
+TODO după P3: `resolve`, `cancel` și `redeem` în handler. După rezolvare rămâne valabil doar invariantul pentru outcome-ul câștigător.
 
 ### Rulări
 
 - `forge test`: 1000 de rulări per test fuzz (`foundry.toml`).
-- `forge test --match-path test/AMMMath.t.sol --fuzz-runs 10000` și la fel pe `MarketTrading.t.sol`: **10 000 de rulări per test fuzz**, toate trec (8 teste fuzz × 10 000 = 80 000 de cazuri).
+- Cu `--fuzz-runs 10000` pe `AMMMath.t.sol` și `MarketTrading.t.sol`: toate trec (9 teste fuzz × 10 000 = 90 000 de cazuri).
 
 ## 7. Costul de gaz
 
-Din `forge test --match-path test/MarketTrading.t.sol --gas-report`, pe `PredictionMarket` (apelat prin clonă). Valorile sunt gazul de execuție al funcției, fără costul de bază al tranzacției (21 000) și fără overhead-ul clonei.
+Din `forge test --match-path test/MarketTrading.t.sol --gas-report`, cu **Foundry 1.8.5**, pe `PredictionMarket` (apelat prin clonă). Valorile sunt gazul de execuție al funcției, fără costul de bază al tranzacției (21 000) și fără overhead-ul clonei.
 
 | Funcție | Mediană | Maxim | Observații |
 |---|---:|---:|---|
-| `buy` | 107 164 | 155 251 | maximul e la primul mint al unui id (slot nou de balanță și supply) |
-| `sell` | 63 222 | 63 243 | burn + transfer de ETH |
+| `buy` | 129 766 | 177 853 | maximul e la primul mint al unui id (slot nou de balanță și supply) |
+| `sell` | 68 710 | 68 731 | burn + transfer de ETH |
 | `split` | 140 680 | 144 316 | două mint-uri (DA și NU) |
 | `merge` | 61 308 | 61 308 | două burn-uri + transfer de ETH |
-| `quoteBuy` | 10 899 | 10 899 | `view`, gratuit apelat din frontend |
-| `quoteSell` | 7 074 | 11 577 | `view` (include `sqrt`) |
+| `quoteBuy` | 10 913 | 10 923 | `view`, gratuit apelat din frontend |
+| `quoteSell` | 11 587 | 11 587 | `view` (include `sqrt`) |
 | `priceYes` | 4 804 | 4 804 | `view` |
 
-Minimele din raport (≈ 3 000 de gaz) sunt tranzacțiile care dau revert în teste, așa că nu le-am trecut. Analiza completă de gaz (`.gas-snapshot`, `docs/gas.md`) e la P2 (P2-10).
+- **Cât costă distribuirea comisionului.** Față de varianta cu `_distributeFee` gol, `buy` a crescut cu 22 602 gaz, pentru că în teste e de obicei prima tranzacție și `accFeePerShare` trece de la 0 la o valoare. La `sell`, slotul e deja scris și diferența e de aproximativ 5 500.
+- Minimele din raport (≈ 3 000 de gaz) sunt tranzacțiile care dau revert în teste, așa că nu le-am trecut.
+- Mediana depinde și de ce apeluri fac testele, deci e orientativă. Costul real al unei tranzacții, măsurat pe anvil, e în `docs/gas.md`.
 
-## 8. TODO după P2/P3
+## 8. Comisioanele LP
 
-### Comisioanele LP (după P2-04)
-TODO după P2: cum ajunge comisionul din `buy`/`sell` la LP-uri prin `_distributeFee` (`accFeePerShare`, `feeDebt`, `claimable`, `claimFees`), cu exemplul lui Bob. Acum stub-ul e gol și comisionul rămâne în contract.
+Comisionul de 2% din fiecare `buy` și `sell` se împarte între LP-uri, proporțional cu shares-urile lor. O buclă peste toți LP-ii ar costa tot mai mult gaz, așa că `MarketLiquidity` folosește un **acumulator**: o singură valoare globală, `accFeePerShare`, adică tot comisionul strâns vreodată pentru un share, scalat cu 1e18.
 
-### Moștenirea pe 3 module
-TODO după P2/P3: `PredictionMarket is MarketTrading, MarketLiquidity, MarketResolution`, toate peste `MarketBase`; liniarizarea C3 și cum apelează trading-ul fct implementate în alte module (`_distributeFee`, `_addLiquidity`).
+```
+la fiecare trade:   accFeePerShare += fee × 1e18 / totalShares
+comisioane noi(u) = shares[u] × (accFeePerShare − feeDebt[u]) / 1e18
+pendingFees(u)    = claimable[u] + comisioane noi(u)
+```
 
-### Invariant tests (P1-10)
-TODO după P2/P3: rezultatele pt `reserveYes + supply(DA) == collateral`, la fel pt NU, și `balance >= collateral + comisioane neretrase`, cu handler-ul pe toate acțiunile (`buy`, `sell`, `split`, `merge`, lichiditate, rezolvare, `redeem`). Număr de rulări și adâncime.
+**Drumul unui comision:**
+1. `buy` sau `sell` calculează `f` și apelează `_distributeFee(f)`. Comisionul rămâne în balanța pieței, dar **nu** intră în `collateral`.
+2. `_distributeFee` crește `accFeePerShare`. Nu atinge niciun LP, deci costul e același pentru 1 sau 1000 de LP-uri. Dacă `totalShares == 0`, nu face nimic.
+3. `_settleFees(u)` mută comisioanele noi în `claimable[u]` și pune `feeDebt[u] = accFeePerShare`. Se apelează **înainte de orice schimbare** a lui `shares[u]`, altfel comisioanele vechi s-ar calcula pe shares-urile noi.
+4. `claimFees` face `_settleFees`, pune `claimable[u]` pe 0 și abia apoi trimite ETH-ul (**withdrawal pattern**).
+
+`feeDebt[u]` e valoarea lui `accFeePerShare` de la ultima actualizare, nu o sumă în wei. De aceea un LP nou nu primește nimic din comisioanele de dinaintea lui.
+
+**Pe exemplul din `01` §4**, cu valorile citite din contract:
+
+| Pas | Comision | `accFeePerShare` / 1e18 | Carla | Bob |
+|---|---:|---:|---:|---:|
+| Alice cumpără DA cu 1 ETH | 0.02 | 0.002 | 0.02 | – |
+| Bob adaugă 2 ETH (1.821494 shares) | – | 0.002 | 0.02 | 0 |
+| Alice vinde tot | 0.019735 | 0.003669 | 0.036694 | 0.003041 |
+
+- Primul comision merge tot la Carla, singurul LP în acel moment.
+- Al doilea se împarte la 11.821494 shares: Carla ia ≈ 84.6%, Bob ≈ 15.4%.
+- Cele 1000 de shares blocate strâng și ele comision, dar nu îl poate retrage nimeni. Aici sunt 3 wei.
+
+**Rotunjirea** e în jos la ambele împărțiri, deci suma promisă LP-urilor nu depășește niciodată comisioanele încasate. Asta verifică invariantul `balanța >= collateral + comisioane neretrase`.
+
+## 9. Moștenirea pe 3 module
+
+```
+MarketBase               storage, modifiers, _addLiquidity si _distributeFee doar declarate
+├── MarketTrading        buy, sell, split, merge, quote-uri, priceYes
+├── MarketLiquidity      addLiquidity, removeLiquidity, claimFees; implementeaza cele doua fct
+└── MarketResolution     resolve, cancel, redeem
+PredictionMarket is MarketTrading, MarketLiquidity, MarketResolution
+```
+
+**Cum comunică modulele.** Nu se importă între ele. `MarketBase` declară `_addLiquidity` și `_distributeFee` ca `internal virtual`, fără corp, iar `MarketLiquidity` le implementează cu `override`. În contractul final:
+- `MarketTrading.buy` apelează `_distributeFee`, iar compilatorul leagă apelul de varianta din `MarketLiquidity`;
+- `PredictionMarket.initialize` apelează `_addLiquidity` pentru prima depunere, aceeași funcție ca la `addLiquidity`.
+
+Sunt apeluri interne, deci nu există cod extern între module și nici cost de `call`.
+
+**Diamantul și liniarizarea C3.** Toate trei modulele moștenesc `MarketBase`, dar baza apare **o singură dată** în contractul final. Solidity așază contractele într-o singură ordine, de la cel mai derivat la bază (din AST-ul compilatorului):
+
+```
+PredictionMarket → MarketResolution → MarketLiquidity → MarketTrading
+  → MarketBase → IPredictionMarket → ReentrancyGuardTransient → Initializable
+```
+
+- Modulele apar invers față de lista din `is`, pentru că ultimul scris e considerat cel mai derivat.
+- Ordinea ar conta dacă două module ar suprascrie aceeași funcție sau ar folosi `super`. La noi fiecare funcție e implementată într-un singur modul, deci `PredictionMarket` nu are nevoie de niciun `override`.
+- **Storage-ul stă doar în `MarketBase`**, deci niciun modul nu poate muta sloturile altuia. E important pentru clone: ele execută codul implementării prin `delegatecall`, pe storage-ul lor.
+
+## 10. TODO după P3
 
 ### Rezolvarea (după P3-07)
-TODO după P3: ce se întâmplă cu rezervele la `Resolved` și `Cancelled`, cum se răscumpără acțiunile cu `redeem`, de ce `merge` rămâne permis după `expiry` până la rezolvare, testul `WrongState` mutat de pe `vm.store` pe `_resolveWith` din `BaseTest`.
+Ce se întâmplă cu rezervele la `Resolved` și `Cancelled`, cum se răscumpără acțiunile cu `redeem`, de ce `merge` rămâne permis după `expiry` până la rezolvare, testul `WrongState` mutat de pe `vm.store` pe `_resolveWith` din `BaseTest`.
+
+### Invariant tests
+Rezultatele cu `resolve`, `cancel` și `redeem` în handler.

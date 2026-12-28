@@ -28,7 +28,7 @@ Faza 4:  P1-12
 | P1-09 | Integrare + review | P2-08 | M2 | [ ] |
 | P1-10 | Invariant tests | P1-03, P1-04, P2-04, P3-07 | M3 | partial: `resolve` și `redeem` în handler (P3-07), mutarea pe `BaseTest` (P3-05) |
 | P1-11 | `PriceChart` | P1-08 | M3 | [ ] |
-| P1-12 | `docs/amm.md` + slide-uri AMM | M3 | M4 | [ ] |
+| P1-12 | `docs/amm.md` + slide-uri AMM | M3 | M4 | partial: rezolvarea și invariant tests după P3-07, slide-uri |
 
 ---
 
