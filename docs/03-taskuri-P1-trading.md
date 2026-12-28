@@ -26,7 +26,7 @@ Faza 4:  P1-12
 | P1-07 | `MarketPage` + `TradePanel` | P1-06, P3-06, P2-06 | P1-08, P2-09, P3-09 | [ ] |
 | P1-08 | Events: `useMarket` + `ActivityFeed` | P1-07 | P1-11 | [ ] |
 | P1-09 | Integrare + review | P2-08 | M2 | [ ] |
-| P1-10 | Invariant tests | P1-03, P1-04, P2-04, P3-07 | M3 | [ ] |
+| P1-10 | Invariant tests | P1-03, P1-04, P2-04, P3-07 | M3 | partial: `resolve` și `redeem` în handler (P3-07), mutarea pe `BaseTest` (P3-05) |
 | P1-11 | `PriceChart` | P1-08 | M3 | [ ] |
 | P1-12 | `docs/amm.md` + slide-uri AMM | M3 | M4 | [ ] |
 
