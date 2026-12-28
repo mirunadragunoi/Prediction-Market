@@ -2,12 +2,11 @@
 pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
-import {stdStorage, StdStorage} from "forge-std/StdStorage.sol";
-import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 import {IERC1155Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {ERC1155Holder} from "@openzeppelin/contracts/token/ERC1155/utils/ERC1155Holder.sol";
 import {IPredictionMarket} from "../src/interfaces/IPredictionMarket.sol";
 import {PredictionMarket} from "../src/PredictionMarket.sol";
+import {MarketFactory} from "../src/MarketFactory.sol";
 import {OutcomeToken} from "../src/OutcomeToken.sol";
 import {AMMMath} from "../src/libraries/AMMMath.sol";
 import {MockPriceFeed} from "./mocks/MockPriceFeed.sol";
@@ -60,12 +59,10 @@ contract MergeReentrant is ERC1155Holder {
     }
 }
 
-// teste P1-03 si P1-04, piata creata manual pana apar factory ul (P2) si BaseTest (P3)
-// contractul de test e factory ul pt OutcomeToken
+// teste pt trading, piata e creata prin factory ul real
+// setup propriu pana apare BaseTest (P3-05)
 contract MarketTradingTest is Test {
-    using stdStorage for StdStorage;
-
-    PredictionMarket internal impl;
+    MarketFactory internal factory;
     PredictionMarket internal market;
     OutcomeToken internal token;
     MockPriceFeed internal feed;
@@ -79,13 +76,15 @@ contract MarketTradingTest is Test {
 
     function setUp() public {
         feed = new MockPriceFeed(8, 3000e8);
-        token = new OutcomeToken(address(this));
-        impl = new PredictionMarket();
-        expiry = uint64(block.timestamp + 1 days);
+        factory = new MarketFactory(address(new PredictionMarket()));
+        factory.setFeedAllowed(address(feed), true);
+        token = factory.outcomeToken();
 
-        market = PredictionMarket(payable(Clones.clone(address(impl))));
-        token.registerMarket(0, address(market), "cid");
-        market.initialize{value: 10 ether}(0, address(token), address(feed), 3500e8, expiry, 200, creator);
+        expiry = uint64(block.timestamp + 7 days);
+        vm.deal(creator, 10 ether);
+        vm.prank(creator);
+        (, address created) = factory.createMarket{value: 10 ether}(address(feed), 3500e8, expiry, "cid");
+        market = PredictionMarket(created);
 
         vm.deal(alice, 100 ether);
     }
@@ -222,9 +221,14 @@ contract MarketTradingTest is Test {
         vm.stopPrank();
     }
 
-    // simulez retragerea totala, removeLiquidity e inca stub (P2-04)
+    // creatorul e singurul lp, dupa ce iese raman doar shares urile blocate
     function test_RevertWhen_NoLiquidity() public {
-        stdstore.target(address(market)).sig("totalShares()").checked_write(uint256(1000));
+        _buy(alice, YES, 1 ether);
+        uint256 all = market.shares(creator);
+        vm.prank(creator);
+        market.removeLiquidity(all, 0);
+        assertEq(market.totalShares(), 1000);
+
         vm.startPrank(alice);
         vm.expectRevert(IPredictionMarket.NoLiquidity.selector);
         market.buy{value: 1 ether}(YES, 0);
@@ -243,6 +247,138 @@ contract MarketTradingTest is Test {
         market.sell(YES, 1 ether, 0);
     }
 
+    // comisioane pe trade uri reale, creatorul e singurul lp
+    // toleranta de cativa wei, o parte e a shares urilor blocate si restul rotunjire in jos
+
+    function test_Fees_BuyGoesToLp() public {
+        (, uint256 f) = market.quoteBuy(YES, 1 ether);
+        _buy(alice, YES, 1 ether);
+        assertEq(f, 0.02 ether);
+        assertApproxEqAbs(market.pendingFees(creator), f, 10);
+        assertLe(market.pendingFees(creator), f);
+        assertEq(market.pendingFees(alice), 0);
+    }
+
+    function test_Fees_SellGoesToLp() public {
+        uint256 out = _buy(alice, YES, 1 ether);
+        uint256 beforeSell = market.pendingFees(creator);
+        (, uint256 f) = market.quoteSell(YES, out);
+        vm.prank(alice);
+        market.sell(YES, out, 0);
+        assertApproxEqAbs(market.pendingFees(creator) - beforeSell, f, 10);
+    }
+
+    // split si merge nu au comision
+    function test_Fees_NoneOnSplitMerge() public {
+        vm.startPrank(alice);
+        market.split{value: 2 ether}();
+        market.merge(2 ether);
+        vm.stopPrank();
+        assertEq(market.pendingFees(creator), 0);
+    }
+
+    // dupa claim in contract raman doar collateral ul si praful
+    function test_Fees_ClaimLeavesCollateral() public {
+        uint256 out = _buy(alice, YES, 1 ether);
+        vm.prank(alice);
+        market.sell(YES, out / 2, 0);
+        uint256 pending = market.pendingFees(creator);
+        uint256 before = creator.balance;
+        vm.prank(creator);
+        assertEq(market.claimFees(), pending);
+        assertEq(creator.balance - before, pending);
+        assertGe(address(market).balance, market.collateral());
+        assertApproxEqAbs(address(market).balance, market.collateral(), 10);
+    }
+
+    function testFuzz_Fees_MatchQuotes(uint256 value, bool yes) public {
+        value = bound(value, 1, 100 ether);
+        uint8 outcome = yes ? YES : NO;
+        (, uint256 fBuy) = market.quoteBuy(outcome, value);
+        uint256 out = _buy(alice, outcome, value);
+        uint256 fSell;
+        if (out > 0) {
+            (, fSell) = market.quoteSell(outcome, out);
+            vm.prank(alice);
+            market.sell(outcome, out, 0);
+        }
+        uint256 pending = market.pendingFees(creator);
+        assertLe(pending, fBuy + fSell);
+        // partea celor 1000 de shares blocate, plus cel mult 10 wei rotunjire la fiecare trade
+        uint256 locked = (fBuy + fSell) * 1000 / market.totalShares();
+        assertApproxEqAbs(pending, fBuy + fSell, locked + 25);
+    }
+
+    // cazuri limita
+
+    // comisionul se rotunjeste in sus, deci 1 wei e tot comision si primesc 0 actiuni
+    function test_Buy_OneWei_AllFee() public {
+        (uint256 q, uint256 f) = market.quoteBuy(YES, 1);
+        assertEq(q, 0);
+        assertEq(f, 1);
+        assertEq(_buy(alice, YES, 1), 0);
+        assertEq(market.collateral(), 10 ether);
+        assertEq(market.priceYes(), 0.5e18);
+        assertEq(address(market).balance, 10 ether + 1);
+    }
+
+    // minTokensOut ma apara si la sume atat de mici
+    function test_Buy_OneWei_RevertWhen_MinOut() public {
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(IPredictionMarket.SlippageExceeded.selector, 0, 1));
+        market.buy{value: 1}(YES, 1);
+    }
+
+    function test_Sell_OneWei_NeverOverpays() public {
+        _buy(alice, YES, 1 ether);
+        uint256 k = market.reserveYes() * market.reserveNo();
+        vm.prank(alice);
+        uint256 ethOut = market.sell(YES, 1, 0);
+        assertEq(ethOut, 0);
+        assertGe(market.reserveYes() * market.reserveNo(), k);
+        assertGe(address(market).balance, market.collateral());
+    }
+
+    // un milion de eth pe un pool de 10, dus intors
+    function test_BuySell_HugeAmount() public {
+        uint256 value = 1_000_000 ether;
+        vm.deal(alice, value);
+        uint256 out = _buy(alice, YES, value);
+        assertGt(out, value * 98 / 100);
+        assertGt(market.reserveYes(), 0);
+        assertLt(market.priceYes(), 1e18);
+
+        vm.prank(alice);
+        uint256 ethOut = market.sell(YES, out, 0);
+        assertLe(ethOut, value);
+        // pierd doar cele doua comisioane de 2%
+        assertApproxEqRel(ethOut, value * 9604 / 10000, 1e12);
+        assertGe(address(market).balance, market.collateral());
+        assertApproxEqAbs(market.priceYes(), 0.5e18, 1e12);
+    }
+
+    // la 99% DA e scump si NU e ieftin, iar toate operatiile merg in continuare
+    function test_Trade_AtExtremePrice() public {
+        uint256 out = _buy(alice, YES, 95 ether);
+        assertGt(market.priceYes(), 0.99e18);
+
+        // un DA costa aproape 1 eth, un NU mai putin de 0.02 eth
+        (uint256 qYes,) = market.quoteBuy(YES, 1 ether);
+        assertLt(qYes, 1 ether);
+        (uint256 qNo,) = market.quoteBuy(NO, 0.01 ether);
+        assertGt(qNo, 0.5 ether);
+
+        address bob = makeAddr("bob");
+        vm.deal(bob, 1 ether);
+        assertEq(_buy(bob, NO, 0.01 ether), qNo);
+        vm.prank(alice);
+        market.sell(YES, out, 0);
+        assertLt(market.priceYes(), 0.99e18);
+        assertGe(address(market).balance, market.collateral());
+        assertEq(market.reserveYes() + token.totalSupply(YES), market.collateral());
+        assertEq(market.reserveNo() + token.totalSupply(NO), market.collateral());
+    }
+
     // solvabilitate si CEI
 
     function test_Balance_AtLeastCollateral() public {
@@ -253,7 +389,7 @@ contract MarketTradingTest is Test {
         vm.prank(alice);
         market.sell(NO, out / 2, 0);
         assertGe(address(market).balance, market.collateral());
-        // comisioanele raman in contract cat _distributeFee e stub
+        // diferenta sunt comisioanele lp, neretrase inca
         assertGt(address(market).balance, market.collateral());
     }
 
@@ -378,6 +514,21 @@ contract MarketTradingTest is Test {
         market.split{value: 1 ether}();
         vm.expectRevert(abi.encodeWithSelector(IPredictionMarket.WrongState.selector, IPredictionMarket.State.Resolved));
         market.merge(1 ether);
+        vm.stopPrank();
+    }
+
+    function test_BuySell_RevertWhen_NotOpen() public {
+        uint256 out = _buy(alice, YES, 1 ether);
+        _setState(IPredictionMarket.State.Cancelled);
+        vm.startPrank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(IPredictionMarket.WrongState.selector, IPredictionMarket.State.Cancelled)
+        );
+        market.buy{value: 1 ether}(YES, 0);
+        vm.expectRevert(
+            abi.encodeWithSelector(IPredictionMarket.WrongState.selector, IPredictionMarket.State.Cancelled)
+        );
+        market.sell(YES, out, 0);
         vm.stopPrank();
     }
 
