@@ -335,13 +335,19 @@ import { ethers } from "ethers";
 
 // estimez gazul si costul unei tx inainte de trimitere
 // fn = contract.buy, args = [outcome, minOut], overrides = { value }
+// erorile din estimateGas trec mai departe, le decodeaza GasInfo
 export async function estimateTx(provider, fn, args, overrides = {}) {
   const gas = await fn.estimateGas(...args, overrides);
   const feeData = await provider.getFeeData();
   const price = feeData.maxFeePerGas ?? feeData.gasPrice;
-  const gasLimit = (gas * 120n) / 100n;          // 20% marja
+  if (price == null) throw new Error("Reteaua nu a dat un pret pentru gaz");
+  const priceKey = feeData.maxFeePerGas != null ? "maxFeePerGas" : "gasPrice";
+
+  const gasLimit = (gas * 120n) / 100n; // 20% marja, starea se poate schimba pana intra tx
   const maxCostWei = gasLimit * price;
-  return { gas, gasLimit, price, maxCostWei };
+  // panoul trimite tx cu { value, ...txOverrides }, ca sa nu coste mai mult de maxCostWei
+  const txOverrides = { gasLimit, [priceKey]: price };
+  return { gas, gasLimit, price, maxCostWei, txOverrides };
 }
 
 // cost in usd cu feed ul eth/usd (8 zecimale)
@@ -353,7 +359,7 @@ export async function toUsd(costWei, ethUsdFeed) {
 
 **`components/GasInfo.jsx`**, refolosită în toate panourile:
 - [ ] gaz estimat, preț gaz în gwei, cost maxim în ETH și în USD;
-- [ ] expune `gasLimit`, iar panoul trimite tranzacția cu el: `market.buy(outcome, minOut, { value, gasLimit })`;
+- [ ] expune `txOverrides` (`gasLimit` + `maxFeePerGas`, sau `gasPrice` pe rețelele fără EIP-1559), iar panoul trimite tranzacția cu ele: `market.buy(outcome, minOut, { value, ...txOverrides })`. Așa costul nu trece de `maxCostWei`, decât dacă utilizatorul schimbă comisionul în MetaMask;
 - [ ] câmp opțional „cost maxim acceptat”: dacă estimarea îl depășește, butonul se dezactivează cu un mesaj;
 - [ ] dacă `estimateGas` dă eroare, tranzacția ar eșua oricum: afișezi eroarea decodată (`decodeError` din `lib/errors.js`, P3-06) **fără** să mai deschizi MetaMask;
 - [ ] re-estimare cu debounce când se schimbă suma.

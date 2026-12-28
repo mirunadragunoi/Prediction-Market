@@ -8,10 +8,13 @@ export async function estimateTx(provider, fn, args, overrides = {}) {
   const feeData = await provider.getFeeData();
   const price = feeData.maxFeePerGas ?? feeData.gasPrice;
   if (price == null) throw new Error("Reteaua nu a dat un pret pentru gaz");
+  const priceKey = feeData.maxFeePerGas != null ? "maxFeePerGas" : "gasPrice";
 
   const gasLimit = (gas * 120n) / 100n; // 20% marja, starea se poate schimba pana intra tx
   const maxCostWei = gasLimit * price;
-  return { gas, gasLimit, price, maxCostWei };
+  // panoul trimite tx cu { value, ...txOverrides }, ca sa nu coste mai mult de maxCostWei
+  const txOverrides = { gasLimit, [priceKey]: price };
+  return { gas, gasLimit, price, maxCostWei, txOverrides };
 }
 
 // cost in usd cu feed ul eth/usd (8 zecimale)
