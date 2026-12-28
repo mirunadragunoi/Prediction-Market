@@ -21,7 +21,7 @@ Faza 4:  P1-12
 | P1-02 | `AMMMath` + teste unit și fuzz | (nimic) | P1-03, P2-04 | [x] |
 | P1-03 | `buy` / `sell` / quote / preț | P1-02, P2-01 | P1-10, P2-05, P2-08, P3-08 | [[x] |
 | P1-04 | `split` / `merge` | P1-01, P2-01 | P1-10, P2-08 | [[x] |
-| P1-05 | `MarketTrading.t.sol` complet | P3-05 | M1 | [ ] |
+| P1-05 | `MarketTrading.t.sol` complet | P3-05 | M1 | partial: mutarea pe `BaseTest` (P3-05) și `WrongState` prin `resolve` (P3-07) |
 | P1-06 | `MarketList` + `MarketCard` + `useMarkets` + `format.js` | P3-04 | P1-07 | [ ] |
 | P1-07 | `MarketPage` + `TradePanel` | P1-06, P3-06, P2-06 | P1-08, P2-09, P3-09 | [ ] |
 | P1-08 | Events: `useMarket` + `ActivityFeed` | P1-07 | P1-11 | [ ] |
