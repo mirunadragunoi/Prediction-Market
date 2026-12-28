@@ -79,22 +79,6 @@ contract PredictionMarketTest is Test {
         impl.initialize{value: 1 ether}(0, token, address(feed), 3500e8, expiry, 200, creator);
     }
 
-    // stub urile dau NotImplemented pana la P2-04, P3-07
-    function test_Stubs_RevertNotImplemented() public {
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.addLiquidity{value: 1 ether}(0);
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.removeLiquidity(1, 0);
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.claimFees();
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.resolve(1);
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.cancel();
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.redeem();
-    }
-
     // trading ul e testat in MarketTrading.t.sol
     function test_StubViews() public view {
         assertEq(market.priceYes(), 5e17);
