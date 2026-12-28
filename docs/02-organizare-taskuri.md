@@ -95,8 +95,8 @@ Căile din `src/`, `test/`, `script/`, `deployments/` sunt în `contracts/`.
 | `frontend/src/config/networks.js`, `lib/contracts.js`, `lib/errors.js`, `lib/oracle.js` | P3 |
 | `frontend/src/hooks/useWallet.js`, `hooks/useTx.js` | P3 |
 | `frontend/src/components/Header.jsx`, `TxStatus.jsx`, `PositionPanel.jsx`, `DemoPanel.jsx` | P3 |
-| `frontend/src/lib/format.js`, `hooks/useMarkets.js`, `hooks/useMarket.js` | P1 |
-| `frontend/src/components/MarketList.jsx`, `MarketCard.jsx`, `MarketPage.jsx`, `TradePanel.jsx`, `ActivityFeed.jsx`, `PriceChart.jsx` | P1 |
+| `frontend/src/lib/format.js`, `hooks/useMarkets.js`, `hooks/useMarket.js`, `hooks/useTrade.js` | P1 |
+| `frontend/src/components/MarketList.jsx`, `MarketCard.jsx`, `MarketPage.jsx`, `TradePanel.jsx`, `ActivityFeed.jsx`, `PriceChart.jsx`, `market.css` | P1 |
 | `frontend/src/lib/gas.js`, `lib/ipfs.js` | P2 |
 | `frontend/src/components/GasInfo.jsx`, `CreateMarketForm.jsx`, `LiquidityPanel.jsx` | P2 |
 | `README.md`, `docs/01`, `docs/02` | toți (modificări prin PR) |
