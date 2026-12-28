@@ -133,5 +133,17 @@ De completat după P3-12, din `cast receipt <txHash> --rpc-url sepolia`, cu `gas
 
 - `resolve` și `redeem` în tabelul din §3, după P3-07.
 - Testele de gaz în repo (clonă față de `new`, `claimFees` cu 1 și 20 de LP-uri) și `.gas-snapshot`. Deocamdată măsurătorile sunt făcute cu scripturi din afara repo-ului.
-- De lămurit înainte de testele de gaz: în `forge test` (1.8.5), aceeași măsurătoare cu `gasleft()` dă 97 337 pentru clonă și 1 877 953 pentru `new`, mai mult decât pe anvil. Am păstrat valorile de pe anvil, pentru că se potrivesc cu regula EVM (32 000 pentru creare + 200 pe byte, adică 41 000 pentru clonă). În plus, `new` trebuie măsurat cu `dynamic_test_linking = false`, altfel Foundry îl înlocuiește și ies doar 3 012.
 - Costurile de pe Sepolia, după P3-12.
+
+**De ce `forge test` poate da alte valori decât anvil.** Cu `isolate` pornit, Foundry rulează fiecare apel sau creare din test ca o tranzacție separată, deci `gasleft()` prinde și costurile de bază ale tranzacției. În 1.8.5 `isolate` e pornit implicit, în 1.7.1 e oprit. Aceeași măsurătoare din §2, făcută într-un test:
+
+| Foundry | `isolate` | Clonă | Contract nou |
+|---|---|---:|---:|
+| 1.8.5 și 1.7.1 | oprit | 41 255 | 1 690 985 |
+| 1.8.5 și 1.7.1 | pornit | 95 139 | 1 877 953 |
+
+Cu `isolate` oprit, ambele versiuni dau exact valorile de pe anvil. Pentru testele de gaz:
+
+- comparația clonă / contract nou se rulează cu `FOUNDRY_ISOLATE=false` și `FOUNDRY_DYNAMIC_TEST_LINKING=false`. Cu `dynamic_test_linking` pornit (implicit în 1.8.5), Foundry înlocuiește `new` din teste și ies doar 3 012 gaz;
+- `isolate` se setează explicit, ca rezultatul să nu depindă de valoarea implicită a versiunii;
+- toată echipa folosește aceeași versiune de Foundry pentru `.gas-snapshot`, altfel apar diferențe fără să se fi schimbat codul.
