@@ -2,6 +2,7 @@
 .market-list,
 .market-page {
   --yes: #15803d;
+  --chart-line: #15803d;
   --no: #b91c1c;
   padding: 24px;
   text-align: left;
@@ -11,6 +12,7 @@
   .market-list,
   .market-page {
     --yes: #4ade80;
+    --chart-line: #22c55e;
     --no: #f87171;
   }
 }
@@ -278,4 +280,109 @@
 .trade-submit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* locul din stanga e pt procente */
+.price-chart {
+  position: relative;
+  padding: 8px 8px 0 48px;
+  font-size: 13px;
+}
+
+.price-chart-plot {
+  position: relative;
+  height: 200px;
+  touch-action: pan-y;
+}
+
+.price-chart-plot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+
+.price-chart-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.price-chart-plot path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.price-chart-grid {
+  stroke: var(--border);
+  stroke-width: 1px;
+}
+
+.price-chart-half {
+  stroke: var(--text);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+.price-chart-line {
+  stroke: var(--chart-line);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.price-chart-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--chart-line);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.price-chart-axis {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 40px;
+  height: 200px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-chart-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.price-chart-times {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.price-chart-tooltip-area {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  left: 48px;
+  pointer-events: none;
+}
+
+.price-chart-tooltip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  margin: 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+.price-chart-tooltip strong {
+  color: var(--text-h);
 }
