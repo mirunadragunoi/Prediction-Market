@@ -258,28 +258,26 @@ function _distributeFee(uint256 fee) internal override {
     accFeePerShare += fee * 1e18 / totalShares;
 }
 
-// cat ar fi strans shares urile de acum daca existau de la inceput
-function _accruedFees(address provider) private view returns (uint256) {
-    return shares[provider] * accFeePerShare / 1e18;
+// comisioanele stranse de la ultima actualizare, feeDebt tine accFeePerShare de atunci
+function _newFees(address provider) private view returns (uint256) {
+    return shares[provider] * (accFeePerShare - feeDebt[provider]) / 1e18;
 }
 
-// inainte de orice schimbare de shares, altfel lp ul ar pierde ce a strans
+// inainte de orice schimbare de shares, altfel comisioanele vechi s ar calcula pe shares noi
 function _settleFees(address provider) private {
-    claimable[provider] += _accruedFees(provider) - feeDebt[provider];
-}
-
-// dupa schimbare, ca de aici sa numar doar comisioanele noi
-function _updateFeeDebt(address provider) private {
-    feeDebt[provider] = _accruedFees(provider);
+    claimable[provider] += _newFees(provider);
+    feeDebt[provider] = accFeePerShare;
 }
 ```
 
-`_settleFees` se apelează **înainte de orice schimbare** a `shares[provider]`, iar `_updateFeeDebt` imediat după.
+`_settleFees` se apelează **înainte de orice schimbare** a `shares[provider]`.
+
+`feeDebt` ține valoarea lui `accFeePerShare` de la ultima actualizare, nu o sumă în wei. Cu suma rotunjită în jos, la trade-uri de câțiva wei contractul putea datora cu câțiva wei mai mult decât avea. Acum se rotunjește o singură dată, în jos.
 
 **`_addLiquidity(provider, amount)`**, care înlocuiește stub-ul (e `internal` și o folosește și `initialize`):
 - dacă `totalShares == 0`: `amount <= LOCKED_SHARES` → `InsufficientShares`; rezervele devin `amount / amount`, `LOCKED_SHARES` merg pe `address(0)`, iar provider-ul primește `amount - LOCKED_SHARES`. Constanta e în `MarketBase`;
 - altfel: `AMMMath.calcAddLiquidity` (§6.6, `addYes` / `addNo` rotunjite în sus, `shares` în jos). Dacă ies 0 shares → `InsufficientShares`;
-- `_settleFees`, actualizare shares și `feeDebt`, rezerve, `collateral += amount`, `emit LiquidityAdded`;
+- `_settleFees`, actualizare shares, rezerve, `collateral += amount`, `emit LiquidityAdded`;
 - la final, mint pentru `amount - addYes` / `amount - addNo` către provider, dacă sunt > 0.
 
 **`addLiquidity(minShares)`** payable: `nonReentrant inState(Open) beforeExpiry nonZero(msg.value)` → `_addLiquidity(msg.sender, msg.value)`; dacă shares primite < `minShares` → `SlippageExceeded(shares, minShares)`.
@@ -289,19 +287,20 @@ function _updateFeeDebt(address provider) private {
 - `outYes`, `outNo` cu `AMMMath.calcRemoveLiquidity`;
 - dacă `state == Open`: `ethOut = min(outYes, outNo)`; altfel `ethOut = 0` și LP-ul primește doar tokenuri (face apoi `redeem`, din modulul lui P3), deci `minEthOut` se pune 0;
 - dacă `ethOut < minEthOut` → `SlippageExceeded(ethOut, minEthOut)`;
-- `_settleFees`, scazi shares, actualizezi `feeDebt`, rezervele și `collateral -= ethOut`, `emit LiquidityRemoved`;
+- `_settleFees`, scazi shares, actualizezi rezervele și `collateral -= ethOut`, `emit LiquidityRemoved`;
 - la final, mint pentru `outYes - ethOut` / `outNo - ethOut`, apoi `_sendEth(ethOut)`.
 
-**`claimFees()`**, `nonReentrant`: `_settleFees`, actualizezi `feeDebt`, `amount = claimable[u]`, `claimable[u] = 0`, `emit FeesClaimed`, `_sendEth`. Merge în orice stare (**withdrawal pattern**).
+**`claimFees()`**, `nonReentrant`: `_settleFees`, `amount = claimable[u]`, `claimable[u] = 0`, `emit FeesClaimed`, `_sendEth`. Merge în orice stare (**withdrawal pattern**).
 
-**`pendingFees(u)`** view: `claimable[u] + shares[u] * accFeePerShare / 1e18 - feeDebt[u]`.
+**`pendingFees(u)`** view: `claimable[u] + shares[u] * (accFeePerShare - feeDebt[u]) / 1e18`.
 
 **Teste minime** (în `MarketLiquidity.t.sol`, cu un `setUp` propriu până e gata `BaseTest`):
 - adăugarea de lichiditate nu schimbă prețul (în afară de rotunjire);
 - `minShares` și `minEthOut` nerespectate → `SlippageExceeded`; după rezolvare se primesc doar tokenuri;
 - un LP rămas singur nu poate lua depunerea unuia care intră după el;
 - comisioane din `buy` și `sell` reale; `claimFees` de două ori → a doua oară 0;
-- fuzz cu acțiuni aleatoare: `reserveYes + supply(DA) == collateral`, la fel pentru NU, și `balance >= collateral + comisioane neretrase`.
+- fuzz cu acțiuni aleatoare: `reserveYes + supply(DA) == collateral`, la fel pentru NU, și `balance >= collateral + comisioane neretrase`;
+- fuzz cu trade-uri de câțiva wei și 10 LP: aceeași verificare, înainte și după `claimFees`.
 
 **Gata când:** nicio funcție de lichiditate nu mai dă `NotImplemented`, toată suita trece. Anunță-i pe P1 (invariant) și pe P3 (reentrancy pe `claimFees` / `removeLiquidity`).
 

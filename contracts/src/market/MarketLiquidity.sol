@@ -34,7 +34,6 @@ abstract contract MarketLiquidity is MarketBase {
         _settleFees(msg.sender);
         shares[msg.sender] -= sharesToBurn;
         totalShares -= sharesToBurn;
-        _updateFeeDebt(msg.sender);
         reserveYes -= outYes;
         reserveNo -= outNo;
         collateral -= ethOut;
@@ -46,7 +45,6 @@ abstract contract MarketLiquidity is MarketBase {
 
     function claimFees() external nonReentrant returns (uint256 amount) {
         _settleFees(msg.sender);
-        _updateFeeDebt(msg.sender);
 
         // pun pe 0 inainte sa trimit
         amount = claimable[msg.sender];
@@ -57,7 +55,7 @@ abstract contract MarketLiquidity is MarketBase {
     }
 
     function pendingFees(address provider) external view returns (uint256) {
-        return claimable[provider] + _accruedFees(provider) - feeDebt[provider];
+        return claimable[provider] + _newFees(provider);
     }
 
     // o apeleaza si initialize, pt prima depunere
@@ -78,7 +76,6 @@ abstract contract MarketLiquidity is MarketBase {
         _settleFees(provider);
         shares[provider] += minted;
         totalShares += minted;
-        _updateFeeDebt(provider);
         reserveYes += addYes;
         reserveNo += addNo;
         collateral += amount;
@@ -94,19 +91,16 @@ abstract contract MarketLiquidity is MarketBase {
         accFeePerShare += fee * 1e18 / totalShares;
     }
 
-    // cat ar fi strans shares urile de acum daca existau de la inceput
-    function _accruedFees(address provider) private view returns (uint256) {
-        return shares[provider] * accFeePerShare / 1e18;
+    // comisioanele stranse de la ultima actualizare, feeDebt tine accFeePerShare de atunci
+    // rotunjesc o singura data in jos, altfel as putea promite cu 1 wei mai mult decat am primit
+    function _newFees(address provider) private view returns (uint256) {
+        return shares[provider] * (accFeePerShare - feeDebt[provider]) / 1e18;
     }
 
-    // inainte de orice schimbare de shares, altfel lp ul ar pierde ce a strans
+    // inainte de orice schimbare de shares, altfel comisioanele vechi s ar calcula pe shares noi
     function _settleFees(address provider) private {
-        claimable[provider] += _accruedFees(provider) - feeDebt[provider];
-    }
-
-    // dupa schimbare, ca de aici sa numar doar comisioanele noi
-    function _updateFeeDebt(address provider) private {
-        feeDebt[provider] = _accruedFees(provider);
+        claimable[provider] += _newFees(provider);
+        feeDebt[provider] = accFeePerShare;
     }
 
     // ultimul pas, mint ul poate apela codul destinatarului

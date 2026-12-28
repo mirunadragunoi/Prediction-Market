@@ -10,6 +10,8 @@ import {MockPriceFeed} from "./mocks/MockPriceFeed.sol";
 
 // setup propriu pana apare BaseTest (P3-05)
 contract MarketLiquidityTest is Test {
+    MarketFactory internal factory;
+    MockPriceFeed internal feed;
     OutcomeToken internal token;
     PredictionMarket internal market;
 
@@ -27,8 +29,8 @@ contract MarketLiquidityTest is Test {
         vm.deal(bob, 1000 ether);
         vm.deal(carla, 1000 ether);
 
-        MockPriceFeed feed = new MockPriceFeed(8, 3000e8);
-        MarketFactory factory = new MarketFactory(address(new PredictionMarket()));
+        feed = new MockPriceFeed(8, 3000e8);
+        factory = new MarketFactory(address(new PredictionMarket()));
         factory.setFeedAllowed(address(feed), true);
         token = factory.outcomeToken();
 
@@ -263,6 +265,36 @@ contract MarketLiquidityTest is Test {
         _remove(carla, market.shares(carla));
         assertEq(market.pendingFees(carla), pending);
         assertEq(_claim(carla), pending);
+    }
+
+    // la sume de cativa wei rotunjirile conteaza, deci contractul nu are voie sa promita mai mult decat are
+    function testFuzz_ClaimFees_TinyTradesStaySolvent(uint256 firstBuy, uint256 secondBuy, uint256[10] memory amounts)
+        public
+    {
+        vm.prank(carla);
+        (, address created) = factory.createMarket{value: 0.01 ether}(address(feed), 3500e8, expiry, "cid");
+        market = PredictionMarket(created);
+
+        _buy(alice, YES, bound(firstBuy, 1, 10_000));
+        address[10] memory lps;
+        for (uint256 i = 0; i < lps.length; i++) {
+            lps[i] = makeAddr(string.concat("lp", vm.toString(i)));
+            vm.deal(lps[i], 1 ether);
+            _add(lps[i], bound(amounts[i], 0.0001 ether, 1 ether));
+        }
+        _buy(alice, YES, bound(secondBuy, 1, 10_000));
+
+        uint256 fees = market.pendingFees(carla);
+        for (uint256 i = 0; i < lps.length; i++) {
+            fees += market.pendingFees(lps[i]);
+        }
+        assertGe(address(market).balance, market.collateral() + fees);
+
+        _claim(carla);
+        for (uint256 i = 0; i < lps.length; i++) {
+            _claim(lps[i]);
+        }
+        assertGe(address(market).balance, market.collateral());
     }
 
     // 20 de actiuni la intamplare, dupa fiecare verific ca piata isi poate plati datoriile
