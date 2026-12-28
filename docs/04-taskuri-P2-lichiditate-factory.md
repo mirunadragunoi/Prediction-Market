@@ -20,7 +20,7 @@ Faza 4:  P2-11
 | P2-01 | ⚠️ `IOutcomeToken` + `OutcomeToken` + teste | (nimic) | P1-03, P1-04, P2-02, P2-04 | [x] |
 | P2-02 | ⚠️ `MarketFactory` + teste | P1-01, P2-01 | P2-03, P3-05 | [x] |
 | P2-03 | ⚠️ `DeployLocal` v0 + `31337.json` | P2-02, P3-01 | P3-04 | [x] |
-| P2-04 | `MarketLiquidity`: lichiditate + comisioane | P1-01, P1-02, P2-01 | P1-10, P2-05, P2-08, P2-09, P3-08 | [ ] |
+| P2-04 | `MarketLiquidity`: lichiditate + comisioane | P1-01, P1-02, P2-01 | P1-10, P2-05, P2-08, P2-09, P3-08 | [x] |
 | P2-05 | `MarketLiquidity.t.sol` complet | P2-04, P3-05, P1-03 | M1 | [ ] |
 | P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [ ] |
 | P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [ ] |
