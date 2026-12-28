@@ -2,6 +2,7 @@ import { useMarket } from "../hooks/useMarket.js";
 import { assetLabel, marketStatus, marketTitle } from "../hooks/useMarkets.js";
 import { formatDate, formatEth, formatPercent, formatStrike, formatTimeLeft, outcomePrice } from "../lib/format.js";
 import ActivityFeed from "./ActivityFeed.jsx";
+import PriceChart from "./PriceChart.jsx";
 import TradePanel from "./TradePanel.jsx";
 import "./market.css";
 
@@ -81,7 +82,7 @@ export default function MarketPage({
   account,
   onBack,
 }) {
-  const { market, contract, metadata, activity, now, error, historyError, refresh } = useMarket({
+  const { market, contract, metadata, activity, pricePoints, now, error, historyError, refresh } = useMarket({
     address,
     factory,
     token,
@@ -111,9 +112,8 @@ export default function MarketPage({
           <MarketHeader market={market} metadata={metadata} now={now} feedLabels={feedLabels} />
           <div className="market-columns">
             <div>
-              {/* P1-11, din pricePoints */}
-              <Panel title="Evolutia pretului">
-                <p>In curand.</p>
+              <Panel title="Probabilitatea DA in timp">
+                <PriceChart points={pricePoints} now={now} expiry={market.expiry} />
               </Panel>
               <Panel title="Activitate">
                 {historyError && (

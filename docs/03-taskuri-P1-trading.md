@@ -27,7 +27,7 @@ Faza 4:  P1-12
 | P1-08 | Events: `useMarket` + `ActivityFeed` | P1-07 | P1-11 | partial: legarea la `contracts.js` (P3-04) și verificarea în aplicație cu MetaMask (P3-03) |
 | P1-09 | Integrare + review | P2-08 | M2 | [ ] |
 | P1-10 | Invariant tests | P1-03, P1-04, P2-04, P3-07 | M3 | partial: `resolve` și `redeem` în handler (P3-07), mutarea pe `BaseTest` (P3-05) |
-| P1-11 | `PriceChart` | P1-08 | M3 | [ ] |
+| P1-11 | `PriceChart` | P1-08 | M3 | partial: legarea în aplicație (`App.jsx` P3-02, `contracts.js` P3-04) |
 | P1-12 | `docs/amm.md` + slide-uri AMM | M3 | M4 | partial: rezolvarea și invariant tests după P3-07, slide-uri |
 
 ---
@@ -584,7 +584,7 @@ Invarianții `CollateralBacksYes` / `CollateralBacksNo` sunt valabili amândoi d
 **Depinde de:** P1-08 (punctele de preț din `useMarket`).
 
 - probabilitatea DA în timp, din câmpul `newPriceYes` al events `Bought` / `Sold` (`queryFilter`) și live;
-- poți folosi `recharts` (`npm install recharts`). Anunță-l pe P3 înainte să adaugi dependința (`package.json` e al lui);
+- e desenat ca SVG simplu, fără dependințe noi;
 - linie la 50% ca referință și tooltip cu prețul și ora.
 
 ---
