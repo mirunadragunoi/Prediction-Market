@@ -48,7 +48,7 @@ Repornește calculatorul. La prima deschidere, Ubuntu îți cere un username și
 
 ```bash
 sudo apt update
-sudo apt install -y git curl build-essential jq
+sudo apt install -y git curl build-essential
 ```
 
 **3. Instalează Foundry:**
@@ -112,11 +112,9 @@ curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
 nvm install --lts
 ```
 
-**4. jq** (îl folosim la copierea ABI-urilor). Verifică dacă îl ai cu `jq --version`. Dacă nu îl ai și folosești Homebrew, rulează `brew install jq`.
+**4. Instalează VS Code** de pe https://code.visualstudio.com și extensia **Solidity** (de la Nomic Foundation).
 
-**5. Instalează VS Code** de pe https://code.visualstudio.com și extensia **Solidity** (de la Nomic Foundation).
-
-**6. Verifică:**
+**5. Verifică:**
 
 ```bash
 git --version
@@ -262,14 +260,14 @@ Deschizi în browser http://localhost:5173.
 
 ### Copierea ABI-urilor în frontend
 
-După orice modificare la contracte, din rădăcina proiectului:
+După orice modificare la contracte sau orice deploy nou, din rădăcina proiectului:
 
 ```bash
 cd contracts && forge build && cd ..
-for c in MarketFactory PredictionMarket OutcomeToken; do
-  jq '.abi' contracts/out/$c.sol/$c.json > frontend/src/abi/$c.json
-done
+./scripts/sync-frontend.sh
 ```
+
+Scriptul copiază ABI-urile și adresele din `contracts/deployments`.
 
 ---
 
@@ -326,8 +324,10 @@ git merge main
 ```bash
 cd contracts
 source .env
-forge script script/Deploy.s.sol --rpc-url sepolia --broadcast --verify --private-key $PRIVATE_KEY
+forge script script/Deploy.s.sol --rpc-url sepolia --broadcast --verify --slow --skip-simulation --private-key $PRIVATE_KEY
 ```
+
+Pașii compleți și de ce e nevoie de ultimele două opțiuni: [`docs/deploy.md`](docs/deploy.md).
 
 ---
 

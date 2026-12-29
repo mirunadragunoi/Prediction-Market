@@ -19,20 +19,20 @@ P3-05 (`BaseTest`) depinde de factory (P2-02), deci îl faci imediat ce P2-02 e 
 
 | ID | Task | Depinde de | Deblochează | Stare |
 |---|---|---|---|---|
-| P3-01 | ⚠️ `IPriceFeed` + `MockPriceFeed` | (nimic) | P2-03, P3-05 | [ ] |
-| P3-02 | Structura frontend + `config/networks.js` | (nimic) | P3-03, P3-04 | [ ] |
-| P3-03 | `useWallet` + `Header` | P3-02 | P2-06, P3-06 | [ ] |
-| P3-04 | ⚠️ 🔒 `sync-frontend.sh` + `lib/contracts.js` | P3-02, P1-01, P2-03 | P1-06, P2-06, P3-10 | [ ] |
-| P3-05 | `BaseTest.sol` | P2-02, P3-01 | P1-05, P2-05, P3-07, P3-08 | [ ] |
-| P3-06 | 🔒 `useTx` + `errors.js` + `TxStatus` | P3-03 | P1-07, P2-07, P2-09, P3-09, P3-10 | [ ] |
-| P3-07 | `MarketResolution` + teste | P1-01, P3-05 | P1-10, P2-08, P3-08, P3-09, P3-13 | [ ] |
-| P3-08 | `Security.t.sol` + `ReentrancyAttacker` | P3-05, P1-03, P2-04, P3-07 | M1 | [ ] |
-| P3-09 | `PositionPanel` + `lib/oracle.js` | P1-07, P3-06, P3-07 | P3-11 | [ ] |
-| P3-10 | `DemoPanel` | P3-04, P3-06 | P3-11 | [ ] |
+| P3-01 | ⚠️ `IPriceFeed` + `MockPriceFeed` | (nimic) | P2-03, P3-05 | [x] |
+| P3-02 | Structura frontend + `config/networks.js` | (nimic) | P3-03, P3-04 | [x] |
+| P3-03 | `useWallet` + `Header` | P3-02 | P2-06, P3-06 | [x] |
+| P3-04 | ⚠️ 🔒 `sync-frontend.sh` + `lib/contracts.js` | P3-02, P1-01, P2-03 | P1-06, P2-06, P3-10 | [x] |
+| P3-05 | `BaseTest.sol` | P2-02, P3-01 | P1-05, P2-05, P3-07, P3-08 | [x] |
+| P3-06 | 🔒 `useTx` + `errors.js` + `TxStatus` | P3-03 | P1-07, P2-07, P2-09, P3-09, P3-10 | [x] |
+| P3-07 | `MarketResolution` + teste | P1-01, P3-05 | P1-10, P2-08, P3-08, P3-09, P3-13 | [x] |
+| P3-08 | `Security.t.sol` + `ReentrancyAttacker` | P3-05, P1-03, P2-04, P3-07 | M1 | [x] |
+| P3-09 | `PositionPanel` + `lib/oracle.js` | P1-07, P3-06, P3-07 | P3-11 | partial: `GasInfo` în panou (P2-06) |
+| P3-10 | `DemoPanel` | P3-04, P3-06 | P3-11 | [x] |
 | P3-11 | Testarea fluxului complet din UI | P2-08, P2-09, P3-09, P3-10 | M2 | [ ] |
-| P3-12 | Deploy Sepolia + verificare + Sepolia în frontend | M2 | M3 | [ ] |
-| P3-13 | `Fork.t.sol` | P3-07 | M3 | [ ] |
-| P3-14 | `docs/deploy.md` + `docs/demo.md` + slide-uri | M3 | M4 | [ ] |
+| P3-12 | Deploy Sepolia + verificare + Sepolia în frontend | M2 | M3 | partial: `Deploy.s.sol` gata și încercat pe un fork local; lipsesc deploy-ul real, verificarea și testul în UI pe Sepolia |
+| P3-13 | `Fork.t.sol` | P3-07 | M3 | [x] |
+| P3-14 | `docs/deploy.md` + `docs/demo.md` + slide-uri | M3 | M4 | partial: ciornele `docs/deploy.md` și `docs/demo.md`; lipsesc capturile și slide-urile |
 
 ---
 
@@ -163,6 +163,8 @@ echo "abi si adrese copiate"
 chmod +x scripts/sync-frontend.sh
 ./scripts/sync-frontend.sh
 ```
+
+Varianta finală face același lucru cu Node în loc de `jq`, ca să nu mai fie nimic de instalat.
 
 După ce e pe `main`, înlocuiești în `README.md` (secțiunea 5, „Copierea ABI-urilor în frontend”) bucla manuală cu apelul scriptului.
 
@@ -408,6 +410,8 @@ abstract contract MarketResolution is MarketBase {
 }
 ```
 
+**Ce s-a adăugat față de schema de mai sus:** `resolve` respinge și un preț `<= 0` (`InvalidRound`, feed-ul e stricat, deci piața se anulează), iar `redeem` fără niciun token dă `ZeroAmount`.
+
 Pentru round-ul anterior, aplici decizia din P3-01: cu `try feed.getRoundData(roundId - 1)` și `catch { revert InvalidRound(); }`, ca un round inexistent să dea mereu `InvalidRound`, indiferent dacă feed-ul face revert sau întoarce zero. Tot `InvalidRound` pentru `roundId == 0`.
 
 **Teste** (pe `BaseTest`):
@@ -540,14 +544,16 @@ Fiecare problemă devine un Issue pe GitHub, atribuit proprietarului fișierului
 ```bash
 cd contracts
 source .env
-forge script script/Deploy.s.sol --rpc-url sepolia --broadcast --verify --private-key $PRIVATE_KEY
+forge script script/Deploy.s.sol --rpc-url sepolia --broadcast --verify --slow --skip-simulation --private-key $PRIVATE_KEY
 ../scripts/sync-frontend.sh
 ```
+
+`--slow --skip-simulation` sunt obligatorii: pe Sepolia crearea contractelor costă mai mult decât calculează Foundry local (explicația în `docs/deploy.md` §3).
 
 `foundry.toml` are deja `[rpc_endpoints]` și `[etherscan]` pentru Sepolia. Clonele sunt recunoscute de Etherscan ca „Minimal Proxy” către implementarea verificată. Verifică pe Etherscan că apare tab-ul „Read as Proxy”.
 
 **2. Sepolia în frontend:**
-- adaugi `addresses.11155111.json` în `ADDRESSES` din `lib/contracts.js`;
+- rulezi `sync-frontend.sh`; `lib/contracts.js` încarcă singur `addresses.11155111.json`;
 - link-uri Etherscan pentru tranzacții (în `TxStatus`), piețe și adrese;
 - ascunzi `DemoPanel` pe Sepolia;
 - verifici că `GasInfo` (P2) arată costul în USD din feed-ul real și că `lib/oracle.js` găsește round-ul pe feed-ul real.
