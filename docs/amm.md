@@ -203,19 +203,20 @@ Librăria e `internal`, deci testele trec printr-un contract harness care expune
 - `calcAddLiquidity`: prețul nu se schimbă (în limita rotunjirii), `addYes, addNo ≤ x`, rezerva mai mare primește exact `x`;
 - `calcRemoveLiquidity`: nu dă mai mult decât rezervele.
 
-### `test/MarketTrading.t.sol`: 42 de teste
+### `test/MarketTrading.t.sol`: 43 de teste
 
-Piața se creează prin `MarketFactory` real, cu 10 ETH.
+Setup-ul vine din `BaseTest` (P3-05): piața se creează prin `MarketFactory` real, cu 10 ETH.
 - exemplul din `01` §4: 1 ETH → ≈ 1.8725 DA, preț ≈ 54.7%, vânzare înapoi ≈ 0.9604 ETH;
 - quote-urile coincid cu tranzacțiile reale;
 - events `Bought`, `Sold`, `Split`, `Merged` cu toate argumentele;
 - toate erorile: `SlippageExceeded`, `TradingClosed`, `InvalidOutcome`, `ZeroAmount`, `NoLiquidity` (după `removeLiquidity` real), `WrongState`, `ERC1155InsufficientBalance`, `TransferFailed` la reintrare;
 - split + merge întorc exact suma, fără comision; merge e permis și după `expiry`;
 - comisioanele din `buy` și `sell` ajung în `pendingFees`, iar după `claimFees` rămân în contract doar `collateral` și câțiva wei;
+- cu un al doilea LP, prețul rămâne, același `buy` îl mișcă mai puțin, iar comisionul se împarte;
 - cazuri limită: 1 wei (e tot comision, deci 0 acțiuni), 1 000 000 ETH pe un pool de 10 ETH, tranzacții la preț peste 99%;
 - 3 teste fuzz: dus-întors fără profit și solvabil; split/merge parțial cu sume exacte; comisioanele strânse egale cu cele din quote-uri.
 
-`WrongState` e testat cu starea scrisă direct în storage (`vm.store`), până există `resolve` (P3-07).
+`WrongState` e testat pe toate cele patru funcții, după un `resolve` real (`_resolveWith`) și după un `cancel` real (`_cancel`).
 
 Acoperire (`forge coverage`): 100% linii și ramuri pe `AMMMath.sol` și `MarketTrading.sol`.
 
@@ -320,7 +321,7 @@ PredictionMarket → MarketResolution → MarketLiquidity → MarketTrading
 ## 10. TODO după P3
 
 ### Rezolvarea (după P3-07)
-Ce se întâmplă cu rezervele la `Resolved` și `Cancelled`, cum se răscumpără acțiunile cu `redeem`, de ce `merge` rămâne permis după `expiry` până la rezolvare, testul `WrongState` mutat de pe `vm.store` pe `_resolveWith` din `BaseTest`.
+Ce se întâmplă cu rezervele la `Resolved` și `Cancelled`, cum se răscumpără acțiunile cu `redeem`, de ce `merge` rămâne permis după `expiry` până la rezolvare.
 
 ### Invariant tests
 Rezultatele cu `resolve`, `cancel` și `redeem` în handler.
