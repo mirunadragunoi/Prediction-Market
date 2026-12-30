@@ -8,7 +8,7 @@ import {IPredictionMarket} from "../src/interfaces/IPredictionMarket.sol";
 import {PredictionMarket} from "../src/PredictionMarket.sol";
 import {MockPriceFeed} from "./mocks/MockPriceFeed.sol";
 
-// teste P1-01 pe init si stub uri
+// teste P1-01 pe init
 // clonez manual, fara factory, ca sa pot apela direct initialize
 contract PredictionMarketTest is Test {
     PredictionMarket internal impl;
@@ -80,17 +80,8 @@ contract PredictionMarketTest is Test {
         impl.initialize{value: 1 ether}(0, token, address(feed), 3500e8, expiry, 200, creator);
     }
 
-    // rezolvarea e stub pana la P3-07
-    function test_ResolutionStubs_RevertNotImplemented() public {
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.resolve(1);
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.cancel();
-        vm.expectRevert(IPredictionMarket.NotImplemented.selector);
-        market.redeem();
-    }
-
-    // trading ul e testat in MarketTrading.t.sol, comisioanele in MarketLiquidity.t.sol
+    // trading ul e testat in MarketTrading.t.sol, comisioanele in MarketLiquidity.t.sol,
+    // rezolvarea in MarketResolution.t.sol
     function test_InitialViews() public view {
         assertEq(market.priceYes(), 5e17);
         assertEq(market.pendingFees(creator), 0);

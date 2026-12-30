@@ -341,7 +341,8 @@ pendingFees(u)    = claimable[u] + comisioane noi(u)
 1. Citește `getRoundData(roundId)` și cere `updatedAt >= expiry`.
 2. Citește `getRoundData(roundId - 1)` și cere `0 < updatedAt < expiry`. Condiția `> 0` exclude round-urile inexistente, pentru care Chainlink poate întoarce zero. Așa se garantează că `roundId` e **primul** preț publicat după expirare și nimeni nu poate alege un round convenabil.
 3. Opțional, cere ca prețul să nu fie prea vechi: `updatedAt <= expiry + MAX_ORACLE_DELAY`.
-4. Rezultatul: `winningOutcome = answer >= strike ? DA : NU`, iar `state = Resolved`.
+4. Cere `answer > 0`. Un preț zero sau negativ înseamnă că feed-ul e stricat, deci piața se poate doar anula.
+5. Rezultatul: `winningOutcome = answer >= strike ? DA : NU`, iar `state = Resolved`.
 
 `roundId`-ul corect îl găsește frontend-ul, mergând înapoi de la `latestRoundData` cu `getRoundData` până trece de `expiry`. Contractul doar verifică.
 
@@ -548,6 +549,7 @@ frontend/src/
 │   ├── gas.js              # estimare si cost
 │   ├── ipfs.js             # upload / citire metadata
 │   ├── oracle.js           # gasire roundId pt resolve
+│   ├── amount.js           # text din input -> bigint
 │   └── format.js
 ├── hooks/
 │   ├── useWallet.js

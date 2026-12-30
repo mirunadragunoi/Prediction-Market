@@ -1,0 +1,2 @@
+# in WSL bash nu ruleaza scripturi cu CRLF
+*.sh text eol=lf

@@ -92,7 +92,7 @@ Căile din `src/`, `test/`, `script/`, `deployments/` sunt în `contracts/`.
 | `scripts/sync-frontend.sh` (în rădăcina repo-ului) | P3 |
 | `frontend/` (structura, `App.jsx`, `main.jsx`, `package.json`, `vite.config.js`, CSS global) | P3 (dependințele noi se anunță în grup) |
 | `frontend/src/abi/*`, `frontend/src/config/addresses.*.json` | generate de `sync-frontend.sh` (P3); nu se editează de mână |
-| `frontend/src/config/networks.js`, `lib/contracts.js`, `lib/errors.js`, `lib/oracle.js` | P3 |
+| `frontend/src/config/networks.js`, `lib/contracts.js`, `lib/errors.js`, `lib/oracle.js`, `lib/amount.js` | P3 |
 | `frontend/src/hooks/useWallet.js`, `hooks/useTx.js` | P3 |
 | `frontend/src/components/Header.jsx`, `TxStatus.jsx`, `PositionPanel.jsx`, `DemoPanel.jsx` | P3 |
 | `frontend/src/lib/format.js`, `hooks/useMarkets.js`, `hooks/useMarket.js`, `hooks/useTrade.js` | P1 |

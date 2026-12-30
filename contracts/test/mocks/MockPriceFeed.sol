@@ -25,6 +25,12 @@ contract MockPriceFeed is IPriceFeed {
         rounds[latestRound] = Round(answer, block.timestamp);
     }
 
+    // doar pt teste, round cu id si timestamp alese de mine
+    function setRound(uint80 roundId, int256 answer, uint256 updatedAt) external {
+        rounds[roundId] = Round(answer, updatedAt);
+        if (roundId > latestRound) latestRound = roundId;
+    }
+
     function getRoundData(uint80 roundId) public view returns (uint80, int256, uint256, uint256, uint80) {
         Round memory r = rounds[roundId];
         require(r.updatedAt != 0, "no data");
