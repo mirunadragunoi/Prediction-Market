@@ -211,6 +211,20 @@
   font-size: 15px;
 }
 
+/* form ul global e pe un rand, aici le vreau unele sub altele */
+.trade-panel {
+  display: block;
+  margin: 0;
+}
+
+.trade-panel > p {
+  margin: 0 0 12px;
+}
+
+.trade-panel > .trade-submit + p {
+  margin: 12px 0 0;
+}
+
 .trade-field {
   display: flex;
   flex-direction: column;

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { impactLevel, priceImpact, sellPriceImpact } from "../lib/format.js";
+import { estimateTx } from "../lib/gas.js";
 
 const WAD = 10n ** 18n;
 const DEBOUNCE_MS = 300;
+const NO_QUOTE = { key: null, quote: null, error: null };
 
 // cat primesc cel putin, slippageBps = 100 inseamna 1%
 export function minOut(quoted, slippageBps) {
@@ -49,7 +51,10 @@ export async function loadQuote({ contract, mode, outcome, amount }) {
 // amount null sau 0 = nu am ce cere, market se schimba la fiecare refresh si cer din nou
 export function useQuote({ contract, market, mode, outcome, amount }) {
   const key = contract && amount ? `${market.address}-${mode}-${outcome}-${amount}` : null;
-  const [result, setResult] = useState({ key: null, quote: null, error: null });
+  const [result, setResult] = useState(NO_QUOTE);
+
+  // uit oferta cand se schimba suma, altfel daca o scriu din nou dupa un trade as vedea pretul vechi
+  useEffect(() => () => setResult(NO_QUOTE), [key]);
 
   useEffect(() => {
     if (!key) return;
@@ -75,6 +80,26 @@ export function useQuote({ contract, market, mode, outcome, amount }) {
     error: isCurrent ? result.error : null,
     loading: key !== null && !isCurrent,
   };
+}
+
+// cat costa cel mult gazul, pana la GasInfo (P2-06)
+// request = { fn, args, overrides } stabil intre randari (useMemo), null = nu am ce estima
+export function useGasEstimate({ provider, request }) {
+  const [result, setResult] = useState({ request: null, maxCostWei: null, error: null });
+
+  useEffect(() => {
+    if (!request) return;
+    let active = true;
+    estimateTx(provider, request.fn, request.args, request.overrides).then(
+      ({ maxCostWei }) => active && setResult({ request, maxCostWei, error: null }),
+      (error) => active && setResult({ request, maxCostWei: null, error }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [provider, request]);
+
+  return request !== null && result.request === request ? result : { maxCostWei: null, error: null };
 }
 
 // soldurile [DA, NU] ale contului, null cat nu le stiu

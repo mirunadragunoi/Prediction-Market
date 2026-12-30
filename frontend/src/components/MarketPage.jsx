@@ -127,7 +127,14 @@ export default function MarketPage({
             </div>
             <div>
               <Panel title="Tranzactioneaza">
-                <TradePanel market={market} contract={contract} token={token} account={account} now={now} />
+                <TradePanel
+                  market={market}
+                  contract={contract}
+                  token={token}
+                  account={account}
+                  now={now}
+                  refresh={refresh}
+                />
               </Panel>
               <Panel title="Pozitia mea">
                 <PositionPanel
