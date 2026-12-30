@@ -1,8 +1,6 @@
 # AMM-ul pieței de predicție
 
-> **Ciornă** (parte din P1-12). Ce e marcat „TODO după P3” se completează după ce e gata rezolvarea (P3-07).
-
-Codul descris aici: `contracts/src/libraries/AMMMath.sol` (formulele) și `contracts/src/market/MarketTrading.sol` (`buy`, `sell`, `split`, `merge`, quote-uri, preț). Comisioanele LP sunt în `contracts/src/market/MarketLiquidity.sol`. Exemplul numeric e cel din `01-descriere-proiect.md` §4.
+Codul descris aici: `contracts/src/libraries/AMMMath.sol` (formulele) și `contracts/src/market/MarketTrading.sol` (`buy`, `sell`, `split`, `merge`, quote-uri, preț). Comisioanele LP sunt în `contracts/src/market/MarketLiquidity.sol`, iar rezolvarea în `contracts/src/market/MarketResolution.sol`. Exemplul numeric e cel din `01-descriere-proiect.md` §4.
 
 ## 1. Pe scurt
 
@@ -180,7 +178,7 @@ Ambele sunt testate:
 - `test_Buy_UpdatesStateBeforeMint`: un contract citește rezervele și `collateral` din `onERC1155Received` și vede deja valorile noi;
 - `test_Merge_RevertWhen_Reentrant`: un contract reintră în `merge` din `receive`; apelul interior dă `ReentrancyGuardReentrantCall`, iar tranzacția dă revert cu `TransferFailed`.
 
-Testele complete de reentrancy (`Security.t.sol`, `ReentrancyAttacker`) sunt la P3 (P3-08).
+Testele complete de reentrancy sunt în `Security.t.sol`, cu `ReentrancyAttacker` (P3-08).
 
 ## 6. Teste
 
@@ -220,21 +218,43 @@ Setup-ul vine din `BaseTest` (P3-05): piața se creează prin `MarketFactory` re
 
 Acoperire (`forge coverage`): 100% linii și ramuri pe `AMMMath.sol` și `MarketTrading.sol`.
 
-### `test/invariant/`: trading și lichiditate
+### `test/invariant/`: toată viața pieței
 
-`Handler.sol` execută acțiuni la întâmplare cu 4 utilizatori: `buy`, `sell`, `split`, `merge`, `addLiquidity`, `removeLiquidity`, `claimFees` și salt în timp, mereu înainte de `expiry`. După fiecare acțiune se verifică:
+`Handler.sol` execută acțiuni la întâmplare cu 4 utilizatori: `buy`, `sell`, `split`, `merge`, `addLiquidity`, `removeLiquidity`, `claimFees`, salt în timp, `resolve`, `cancel` și `redeem`.
+- `resolve` sare la un moment din prima zi după `expiry`, publică un preț nou în `MockPriceFeed` și rezolvă cu el. Câștigătorul e ales la întâmplare.
+- `cancel` sare la cel puțin 3 zile după `expiry`.
+- Primele 4 încercări de `resolve` sau `cancel` sunt ignorate. Altfel piața s-ar închide după câteva acțiuni și tranzacționarea ar fi testată prea puțin.
 
-| Invariant | Ce înseamnă |
+După fiecare acțiune se verifică:
+
+| Invariant | Când | Ce înseamnă |
+|---|---|---|
+| `reserveYes + totalSupply(DA) == collateral` | `Open` sau câștigă DA | fiecare DA e garantat cu 1 ETH |
+| `reserveNo + totalSupply(NU) == collateral` | `Open` sau câștigă NU | la fel pentru NU |
+| `2 × collateral >= toate acțiunile DA și NU` | `Cancelled` | fiecare acțiune e garantată cu 0.5 ETH |
+| `balanța >= collateral` | mereu | piața e solvabilă |
+| `balanța >= collateral + comisioane neretrase` | mereu | și LP-urile pot fi plătite |
+| `ETH depus − ETH retras == balanța` | mereu | nu apare și nu dispare ETH |
+
+De ce primele două sunt condiționate e explicat în §10.
+
+Rezultat: 256 de rulări × 50 de acțiuni = **12 800 de apeluri**, toți invarianții trec, fără niciun revert neașteptat (`fail-on-revert` e pornit). Deci și `redeem` merge pentru oricine are acțiuni, în orice ordine.
+
+**Cât de bine acoperă stările** (măsurat o dată, pe o copie cu contoare): 117 rulări s-au terminat cu `Resolved` (57 DA, 60 NU), 127 cu `Cancelled` și 13 cu piața încă deschisă. Au fost 291 de `redeem`-uri.
+
+**Pică atunci când trebuie?** Am stricat intenționat codul, pe o copie, în 10 feluri, iar testul a picat de fiecare dată. Câteva exemple:
+
+| Ce am stricat | Ce invariant pică |
 |---|---|
-| `reserveYes + totalSupply(DA) == collateral` | fiecare DA e garantat cu 1 ETH |
-| `reserveNo + totalSupply(NU) == collateral` | la fel pentru NU |
-| `balanța >= collateral` | piața e solvabilă |
-| `balanța >= collateral + comisioane neretrase` | și LP-urile pot fi plătite |
-| `ETH depus − ETH retras == balanța` | nu apare și nu dispare ETH |
+| `redeem` nu scade `collateral` | cele de garantare și solvabilitatea |
+| `redeem` plătește și acțiunile pierzătoare | garantarea câștigătorului |
+| după `cancel` se plătește 1 ETH pe acțiune, nu 0.5 | `2 × collateral >= ...` |
+| plata după `cancel` rotunjită în sus | `2 × collateral >= ...`, la 1 wei diferență |
+| `sell` scade din `collateral` doar suma netă | cele de garantare și solvabilitatea |
+| comisionul distribuit de două ori | `balanța >= collateral + comisioane` |
+| `merge` plătește 1 wei în plus | solvabilitatea și conservarea ETH-ului |
 
-Rezultat: 256 de rulări × 50 de acțiuni = **12 800 de apeluri**, toți invarianții trec, fără niciun revert neașteptat (`fail-on-revert` e pornit).
-
-TODO după P3: `resolve`, `cancel` și `redeem` în handler. După rezolvare rămâne valabil doar invariantul pentru outcome-ul câștigător.
+Am verificat și invers: dacă scot condițiile și cer egalitatea pe ambele outcome-uri după rezolvare, testul pică. Deci condițiile sunt necesare.
 
 ### Rulări
 
@@ -247,10 +267,10 @@ Din `forge test --match-path test/MarketTrading.t.sol --gas-report`, cu **Foundr
 
 | Funcție | Mediană | Maxim | Observații |
 |---|---:|---:|---|
-| `buy` | 129 766 | 177 853 | maximul e la primul mint al unui id (slot nou de balanță și supply) |
-| `sell` | 68 710 | 68 731 | burn + transfer de ETH |
-| `split` | 140 680 | 144 316 | două mint-uri (DA și NU) |
-| `merge` | 61 308 | 61 308 | două burn-uri + transfer de ETH |
+| `buy` | 129 778 | 177 865 | maximul e la primul mint al unui id (slot nou de balanță și supply) |
+| `sell` | 68 744 | 68 765 | burn + transfer de ETH |
+| `split` | 140 692 | 144 328 | două mint-uri (DA și NU) |
+| `merge` | 61 330 | 61 330 | două burn-uri + transfer de ETH |
 | `quoteBuy` | 10 913 | 10 923 | `view`, gratuit apelat din frontend |
 | `quoteSell` | 11 587 | 11 587 | `view` (include `sqrt`) |
 | `priceYes` | 4 804 | 4 804 | `view` |
@@ -318,10 +338,62 @@ PredictionMarket → MarketResolution → MarketLiquidity → MarketTrading
 - Ordinea ar conta dacă două module ar suprascrie aceeași funcție sau ar folosi `super`. La noi fiecare funcție e implementată într-un singur modul, deci `PredictionMarket` nu are nevoie de niciun `override`.
 - **Storage-ul stă doar în `MarketBase`**, deci niciun modul nu poate muta sloturile altuia. E important pentru clone: ele execută codul implementării prin `delegatecall`, pe storage-ul lor.
 
-## 10. TODO după P3
+## 10. Rezolvarea și invarianții condiționați
 
-### Rezolvarea (după P3-07)
-Ce se întâmplă cu rezervele la `Resolved` și `Cancelled`, cum se răscumpără acțiunile cu `redeem`, de ce `merge` rămâne permis după `expiry` până la rezolvare.
+`MarketResolution` (P3-07) închide piața. Pentru AMM contează ce se întâmplă cu rezervele, cu acțiunile și cu `collateral`.
 
-### Invariant tests
-Rezultatele cu `resolve`, `cancel` și `redeem` în handler.
+### Cine poate face ce
+
+| | `Open`, înainte de `expiry` | `Open`, după `expiry` | `Resolved` | `Cancelled` |
+|---|---|---|---|---|
+| `buy`, `sell`, `split`, `addLiquidity` | da | `TradingClosed` | `WrongState` | `WrongState` |
+| `merge` | da | da | `WrongState` | `WrongState` |
+| `removeLiquidity` | ETH + restul în acțiuni | la fel | doar acțiuni | doar acțiuni |
+| `claimFees` | da | da | da | da |
+| `redeem` | `WrongState` | `WrongState` | 1 ETH / acțiune câștigătoare | 0.5 ETH / acțiune |
+
+**De ce `merge` rămâne permis după `expiry`.** O pereche DA + NU valorează exact 1 ETH, orice s-ar întâmpla cu prețul. Cine o unește nu câștigă nimic din faptul că știe deja rezultatul, deci nu e nevoie să aștepte rezolvarea. La `buy` și `sell` e invers: după `expiry` rezultatul se poate ghici, iar cineva ar lua acțiunile câștigătoare ieftin din pool, pe banii LP-urilor.
+
+### Ce se întâmplă cu pool-ul
+
+- `resolve` și `cancel` schimbă doar `state` și `winningOutcome`. Rezervele, prețul și `collateral` rămân cum erau.
+- Rezervele sunt tot acțiuni DA și NU, deținute de LP-uri. După rezolvare, `removeLiquidity` i le dă LP-ului ca tokenuri, iar el le răscumpără cu `redeem`, ca orice utilizator.
+- `redeem` arde **toate** acțiunile utilizatorului, DA și NU, și scade din `collateral` doar ce plătește.
+
+**Pe exemplul din `01` §4**, cu valorile citite din contract. Alice are 1.872532 DA, în pool sunt 9.107468 DA și 10.98 NU, iar `collateral` e 10.98:
+
+| | Câștigă DA | Câștigă NU | Anulată |
+|---|---:|---:|---:|
+| Alice primește din `redeem` | 1.872532 | 0 | 0.936266 |
+| `collateral` după Alice | 9.107468 | 10.98 | 10.043734 |
+| Carla retrage lichiditatea, apoi `redeem` | 9.107468 | 10.98 | 10.043734 |
+| Carla, din comisioane | 0.02 | 0.02 | 0.02 |
+| rămâne în contract | 913 wei | 1100 wei | 1007 wei |
+
+- În fiecare caz se împarte tot `collateral`-ul. Rămâne doar praful de la cele 1000 de shares blocate.
+- Carla a depus 10 ETH. Dacă iese DA, pierde aproximativ 0.87 ETH, iar dacă iese NU, câștigă 1 ETH. LP-ul e contrapartea traderilor: când ei ghicesc, pierderea lui e acoperită doar parțial de comisioane.
+
+### De ce invarianții devin condiționați
+
+Cât piața e `Open`, acțiunile apar și dispar doar în perechi garantate cu ETH, deci ambele egalități sunt adevărate:
+
+```
+reserveYes + totalSupply(DA) == collateral
+reserveNo  + totalSupply(NU) == collateral
+```
+
+**După `Resolved` rămâne doar cea a câștigătorului.** Dacă a ieșit DA, `redeem` arde `y` DA și `n` NU și plătește `y`:
+- la DA scad cu `y` și acțiunile, și `collateral`, deci egalitatea se păstrează;
+- la NU acțiunile scad cu `n`, iar `collateral` cu `y`. Egalitatea se strică, dar nu contează: acțiunile NU nu mai valorează nimic.
+
+**După `Cancelled` nu mai e valabilă niciuna.** `redeem` plătește `(y + n) / 2`, deci `collateral` nu mai scade în pas nici cu DA, nici cu NU. În locul lor rămâne o singură relație, pe suma celor două:
+
+```
+2 × collateral >= reserveYes + totalSupply(DA) + reserveNo + totalSupply(NU)
+```
+
+E `>=`, nu `==`, pentru că plata se rotunjește în jos: la un număr impar de wei, jumătatea de wei rămâne în contract.
+
+**Solvabilitatea e valabilă mereu**, în orice stare: `balanța >= collateral + comisioane neretrase`. E garanția care contează pentru utilizatori: oricine are ceva de primit poate fi plătit, indiferent cine retrage primul.
+
+Toate sunt verificate în `test/invariant/` (§6).
