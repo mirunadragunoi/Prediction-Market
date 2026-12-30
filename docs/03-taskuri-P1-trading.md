@@ -21,7 +21,7 @@ Faza 4:  P1-12
 | P1-02 | `AMMMath` + teste unit și fuzz | (nimic) | P1-03, P2-04 | [x] |
 | P1-03 | `buy` / `sell` / quote / preț | P1-02, P2-01 | P1-10, P2-05, P2-08, P3-08 | [[x] |
 | P1-04 | `split` / `merge` | P1-01, P2-01 | P1-10, P2-08 | [[x] |
-| P1-05 | `MarketTrading.t.sol` complet | P3-05 | M1 | partial: mutarea pe `BaseTest` (P3-05) și `WrongState` prin `resolve` (P3-07) |
+| P1-05 | `MarketTrading.t.sol` complet | P3-05 | M1 | [x] |
 | P1-06 | `MarketList` + `MarketCard` + `useMarkets` + `format.js` | P3-04 | P1-07 | partial: legarea la `contracts.js` (P3-04) și montarea în `App.jsx` (P3-02) |
 | P1-07 | `MarketPage` + `TradePanel` | P1-06, P3-06, P2-06 | P1-08, P2-09, P3-09 | partial: butoanele de tx (`useTx` P3-06, `GasInfo` P2-06) și legarea la `contracts.js` (P3-04) |
 | P1-08 | Events: `useMarket` + `ActivityFeed` | P1-07 | P1-11 | partial: legarea la `contracts.js` (P3-04) și verificarea în aplicație cu MetaMask (P3-03) |
@@ -433,11 +433,11 @@ Algoritmul pentru `sell(outcome, tokensIn, minEthOut)`:
 **Depinde de:** P3-05 (`BaseTest.sol`). După ce e gata, muți testele tale pe `BaseTest`.
 
 **De verificat:**
-- [ ] fiecare event din trading e emis cu argumentele corecte (`vm.expectEmit`);
-- [ ] fiecare eroare custom din trading e atinsă cel puțin o dată;
-- [ ] cazuri limită: sume foarte mici (1 wei), foarte mari, pool foarte dezechilibrat (preț 99%);
-- [ ] după `_resolveWith` din `BaseTest`, `buy`, `sell`, `split` dau `WrongState`;
-- [ ] `forge coverage --match-path "test/MarketTrading*"` peste 90% pe `MarketTrading.sol` și `AMMMath.sol`.
+- [x] fiecare event din trading e emis cu argumentele corecte (`vm.expectEmit`);
+- [x] fiecare eroare custom din trading e atinsă cel puțin o dată;
+- [x] cazuri limită: sume foarte mici (1 wei), foarte mari, pool foarte dezechilibrat (preț 99%);
+- [x] după `_resolveWith` din `BaseTest`, `buy`, `sell`, `split` dau `WrongState`;
+- [x] `forge coverage --match-path "test/MarketTrading*"` peste 90% pe `MarketTrading.sol` și `AMMMath.sol`.
 
 `.gas-snapshot` e al lui P2 (P2-10); nu îl comiți din PR-urile tale, ca să nu apară conflicte.
 
