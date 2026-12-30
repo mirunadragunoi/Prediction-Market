@@ -1,51 +1,40 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test} from "forge-std/Test.sol";
-import {MarketFactory} from "../../src/MarketFactory.sol";
-import {OutcomeToken} from "../../src/OutcomeToken.sol";
-import {PredictionMarket} from "../../src/PredictionMarket.sol";
-import {MockPriceFeed} from "../mocks/MockPriceFeed.sol";
+import {IPredictionMarket} from "../../src/interfaces/IPredictionMarket.sol";
+import {BaseTest} from "../utils/BaseTest.sol";
 import {Handler} from "./Handler.sol";
 
-// invarianti pe trading si lichiditate, cat piata e Open
+// invarianti pe toata viata pietei: trading, lichiditate, rezolvare, anulare
 // fara "pret > 0", priceYes se poate rotunji la 0 cand raman foarte putine shares
 /// forge-config: default.invariant.fail-on-revert = true
-contract InvariantTest is Test {
-    PredictionMarket internal market;
-    OutcomeToken internal token;
+contract InvariantTest is BaseTest {
     Handler internal handler;
 
-    address internal carla = makeAddr("carla");
-    uint256 internal yesId;
-    uint256 internal noId;
-
-    // setup propriu pana apare BaseTest (P3-05)
-    function setUp() public {
-        MockPriceFeed feed = new MockPriceFeed(8, 3000e8);
-        MarketFactory factory = new MarketFactory(address(new PredictionMarket()));
-        factory.setFeedAllowed(address(feed), true);
-        token = factory.outcomeToken();
-
-        vm.deal(carla, 10 ether);
-        vm.prank(carla);
-        (uint256 id, address created) =
-            factory.createMarket{value: 10 ether}(address(feed), 3500e8, uint64(block.timestamp + 7 days), "cid");
-        market = PredictionMarket(created);
-        yesId = id * 2;
-        noId = id * 2 + 1;
-
-        handler = new Handler(market, token, carla, 10 ether);
+    function setUp() public override {
+        super.setUp();
+        handler = new Handler(market, token, feed, carla, 10 ether);
         targetContract(address(handler));
     }
 
     // fiecare actiune din pool sau de la useri e garantata cu 1 eth
     function invariant_CollateralBacksYes() public view {
+        if (!_isFullyBacked(YES)) return;
         assertEq(market.reserveYes() + token.totalSupply(yesId), market.collateral());
     }
 
     function invariant_CollateralBacksNo() public view {
+        if (!_isFullyBacked(NO)) return;
         assertEq(market.reserveNo() + token.totalSupply(noId), market.collateral());
+    }
+
+    // dupa cancel fiecare actiune valoreaza 0.5 eth
+    // nu e egalitate, redeem rotunjeste plata in jos
+    function invariant_CancelledBacksHalf() public view {
+        if (market.state() != IPredictionMarket.State.Cancelled) return;
+        uint256 yes = market.reserveYes() + token.totalSupply(yesId);
+        uint256 no = market.reserveNo() + token.totalSupply(noId);
+        assertGe(2 * market.collateral(), yes + no);
     }
 
     // piata are mereu destui bani
@@ -66,5 +55,13 @@ contract InvariantTest is Test {
     // nu apare si nu dispare eth
     function invariant_EthConserved() public view {
         assertEq(handler.ethDeposited() - handler.ethWithdrawn(), address(market).balance);
+    }
+
+    // redeem arde si actiunile pierzatoare, fara plata
+    // deci dupa resolve ramane doar castigatorul, iar dupa cancel niciunul
+    function _isFullyBacked(uint8 outcome) internal view returns (bool) {
+        IPredictionMarket.State state = market.state();
+        if (state == IPredictionMarket.State.Open) return true;
+        return state == IPredictionMarket.State.Resolved && market.winningOutcome() == outcome;
     }
 }
