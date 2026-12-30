@@ -22,12 +22,12 @@ Faza 4:  P1-12
 | P1-03 | `buy` / `sell` / quote / preț | P1-02, P2-01 | P1-10, P2-05, P2-08, P3-08 | [[x] |
 | P1-04 | `split` / `merge` | P1-01, P2-01 | P1-10, P2-08 | [[x] |
 | P1-05 | `MarketTrading.t.sol` complet | P3-05 | M1 | [x] |
-| P1-06 | `MarketList` + `MarketCard` + `useMarkets` + `format.js` | P3-04 | P1-07 | partial: legarea la `contracts.js` (P3-04) și montarea în `App.jsx` (P3-02) |
+| P1-06 | `MarketList` + `MarketCard` + `useMarkets` + `format.js` | P3-04 | P1-07 | [x] |
 | P1-07 | `MarketPage` + `TradePanel` | P1-06, P3-06, P2-06 | P1-08, P2-09, P3-09 | partial: butoanele de tx (`useTx` P3-06, `GasInfo` P2-06) și legarea la `contracts.js` (P3-04) |
-| P1-08 | Events: `useMarket` + `ActivityFeed` | P1-07 | P1-11 | partial: legarea la `contracts.js` (P3-04) și verificarea în aplicație cu MetaMask (P3-03) |
+| P1-08 | Events: `useMarket` + `ActivityFeed` | P1-07 | P1-11 | partial: verificarea cu MetaMask real (legat în aplicație, testat pe anvil cu portofel simulat) |
 | P1-09 | Integrare + review | P2-08 | M2 | [ ] |
 | P1-10 | Invariant tests | P1-03, P1-04, P2-04, P3-07 | M3 | [x] |
-| P1-11 | `PriceChart` | P1-08 | M3 | partial: legarea în aplicație (`App.jsx` P3-02, `contracts.js` P3-04) |
+| P1-11 | `PriceChart` | P1-08 | M3 | [x] |
 | P1-12 | `docs/amm.md` + slide-uri AMM | M3 | M4 | partial: rezolvarea și invariant tests după P3-07, slide-uri |
 
 ---
@@ -528,11 +528,11 @@ return () => market.off("Bought", onBought);   // cleanup in useEffect
 ```
 
 **De tratat:**
-- [ ] **deduplicare** după `transactionHash + logIndex`: același event poate veni și din istoric, și live;
-- [ ] **sortare** după `blockNumber`, apoi după `logIndex`;
-- [ ] `ActivityFeed`: „0x12…ab a cumpărat 1.87 DA pentru 1 ETH · acum 2 min”, cu evidențiere pentru tranzacțiile tale;
-- [ ] events `MarketResolved` / `MarketCancelled` → actualizezi starea pieței imediat (le folosește și `PositionPanel` al lui P3);
-- [ ] expui din hook lista de puncte `{ blockNumber, timestamp, priceYes }`, pentru `PriceChart` (P1-11).
+- [x] **deduplicare** după `transactionHash + logIndex`: același event poate veni și din istoric, și live;
+- [x] **sortare** după `blockNumber`, apoi după `logIndex`;
+- [x] `ActivityFeed`: „0x12…ab a cumpărat 1.87 DA pentru 1 ETH · acum 2 min”, cu evidențiere pentru tranzacțiile tale;
+- [x] events `MarketResolved` / `MarketCancelled` → actualizezi starea pieței imediat (le folosește și `PositionPanel` al lui P3);
+- [x] expui din hook lista de puncte `{ blockNumber, timestamp, priceYes }`, pentru `PriceChart` (P1-11).
 
 ---
 
