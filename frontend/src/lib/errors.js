@@ -36,6 +36,8 @@ const MESSAGES = {
   ERC1155MissingApprovalForAll: "Nu ai voie sa muti actiunile altcuiva.",
 };
 
+const NO_FUNDS = "Fonduri insuficiente pentru valoare + gaz.";
+
 // raspunsurile din metamask vin impachetate diferit, asa ca parcurg cauzele una cate una
 function* causes(err) {
   const queue = [err];
@@ -59,6 +61,14 @@ function findRevertData(err) {
 function hasCode(err, ...codes) {
   for (const { code } of causes(err)) {
     if (codes.includes(code)) return true;
+  }
+  return false;
+}
+
+// metamask poate ascunde mesajul nodului intr-un "Internal JSON-RPC error", fara codul din ethers
+function hasMessage(err, pattern) {
+  for (const { message } of causes(err)) {
+    if (pattern.test(message)) return true;
   }
   return false;
 }
@@ -93,7 +103,7 @@ export function decodeError(err) {
       ? "Ai deja o cerere deschisa in MetaMask, verifica extensia."
       : "Reteaua nu raspunde. Verifica daca merge si incearca din nou.";
   }
-  if (hasCode(err, "INSUFFICIENT_FUNDS")) return "Fonduri insuficiente pentru valoare + gaz.";
+  if (hasCode(err, "INSUFFICIENT_FUNDS")) return NO_FUNDS;
 
   const revert = parseRevert(err);
   if (revert) {
@@ -103,6 +113,7 @@ export function decodeError(err) {
     return MESSAGES[name] ?? `${name}(${[...args].join(", ")})`;
   }
 
+  if (hasMessage(err, /insufficient funds/i)) return NO_FUNDS;
   if (err?.code === "TRANSACTION_REPLACED") return "Tranzactia a fost anulata sau inlocuita din MetaMask.";
   if (hasCode(err, "NETWORK_ERROR")) return "Reteaua s-a schimbat sau nu raspunde. Incearca din nou.";
   if (hasCode(err, "CALL_EXCEPTION")) return "Contractul a refuzat tranzactia, fara un motiv.";
