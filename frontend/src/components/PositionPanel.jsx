@@ -211,12 +211,15 @@ function Resolve({ market, contract, now, writer, tx, onSuccess }) {
 }
 
 function SplitMerge({ position, canSplit, writer, tx, onSuccess }) {
+  const { balance } = useWallet();
   const [splitText, setSplitText] = useState("");
   const [mergeText, setMergeText] = useState("");
   const [yes, no] = position.balances;
   const pairs = yes < no ? yes : no;
   const splitAmount = parseAmount(splitText);
   const mergeAmount = parseAmount(mergeText);
+  // balance e null cat nu il stiu, atunci las estimarea de gaz sa decida
+  const tooMuchEth = balance !== null && splitAmount !== null && splitAmount > balance;
 
   const done = (clear) => () => {
     clear("");
@@ -243,9 +246,14 @@ function SplitMerge({ position, canSplit, writer, tx, onSuccess }) {
               onChange={(e) => setSplitText(e.target.value)}
             />
           </label>
-          <button type="submit" disabled={splitAmount === null || tx.isBusy}>
+          <button type="submit" disabled={splitAmount === null || tooMuchEth || tx.isBusy}>
             Imparte
           </button>
+          {tooMuchEth && (
+            <p className="error" role="alert">
+              Nu ai destui ETH.
+            </p>
+          )}
         </form>
       )}
       <form
