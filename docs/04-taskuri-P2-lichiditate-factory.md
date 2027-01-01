@@ -24,7 +24,7 @@ Faza 4:  P2-11
 | P2-05 | `MarketLiquidity.t.sol` complet | P2-04, P3-05, P1-03 | M1 | [ ] |
 | P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [x] |
 | P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [ ] |
-| P2-08 | `DeployLocal` v1 + integrare | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 | [ ] |
+| P2-08 | `DeployLocal` v1 + integrare | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 | [x] |
 | P2-09 | `LiquidityPanel` | P1-07, P2-04, P2-06, P3-06 | P3-11 | [ ] |
 | P2-10 | Analiza de gaz pe contracte → `docs/gas.md` | M2 | M3 | [ ] |
 | P2-11 | `docs/gas.md` final + slide-uri | M3 | M4 | [ ] |
@@ -445,10 +445,14 @@ export async function fetchMetadata(cid) {
 
 **Depinde de:** P1-03, P1-04, P2-04 și P3-07 (contractele complete).
 
-Extinzi `DeployLocal` ca demo-ul să aibă piețe în stări diferite:
-1. **piață activă** cu tranzacții deja făcute de 2-3 conturi anvil (folosește `vm.startBroadcast(cheie)` cu cheile conturilor 1-3), inclusiv o adăugare de lichiditate;
-2. **piață care expiră curând** (1 oră), bună de rezolvat în demo după un „salt în timp”;
-3. un al doilea feed mock (BTC/USD, 8 zecimale) cu o piață pe el; adaugi `btcUsdFeed` în JSON și îl anunți pe P3.
+`DeployLocal` lasă pe un anvil proaspăt patru piețe. Prima e cea din `docs/demo.md` și rămâne neschimbată, deci tot ce e nou se adaugă după ea:
+
+| Piață | Lichiditate | Expiră în | La ce folosește |
+|---|---|---|---|
+| ETH/USD ≥ 3500 $ | 10 ETH | 7 zile | scenariul din `docs/demo.md` |
+| ETH/USD ≥ 3200 $ | 5 ETH + 2 ETH de la contul 3 | 14 zile | activă, cu trade-uri făcute de conturile anvil 1-3 |
+| ETH/USD ≥ 2900 $ | 2 ETH | 65 de minute | de rezolvat după un „salt în timp”; 1 oră fix e minimul din contract și ar da `InvalidExpiry` |
+| BTC/USD ≥ 100000 $ | 3 ETH | 30 de zile | al doilea feed mock (95000 $), scris în JSON ca `btcUsdFeed` |
 
 Apoi rulezi cu P1 și P3 fluxul complet (milestone M2, testarea o conduce P3 în P3-11) și notezi bug-urile ca Issues.
 
