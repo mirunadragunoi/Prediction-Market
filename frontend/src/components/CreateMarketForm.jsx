@@ -177,10 +177,14 @@ export default function CreateMarketForm({ contracts, onCreated }) {
 
     const [feedArg, strikeArg, expiryArg] = request.args;
     tx.run(() => request.fn(feedArg, strikeArg, expiryArg, finalCid, { ...request.overrides, ...txOverrides }), {
-      onSuccess: (receipt) => {
+      onSuccess: async (receipt) => {
         const created = receipt.logs
           .map((log) => factory.interface.parseLog(log))
           .find((log) => log?.name === "MarketCreated");
+        // ethers tine putin in cache ultimul bloc, iar in cel vechi piata inca nu exista si panourile ar da eroare
+        while (mounted.current && (await provider.getBlockNumber().catch(() => 0)) < receipt.blockNumber) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
         if (mounted.current) onCreated(created.args.market);
       },
     });
