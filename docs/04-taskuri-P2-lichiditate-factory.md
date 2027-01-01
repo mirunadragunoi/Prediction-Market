@@ -25,7 +25,7 @@ Faza 4:  P2-11
 | P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [x] |
 | P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [ ] |
 | P2-08 | `DeployLocal` v1 + integrare | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 | [x] |
-| P2-09 | `LiquidityPanel` | P1-07, P2-04, P2-06, P3-06 | P3-11 | [ ] |
+| P2-09 | `LiquidityPanel` | P1-07, P2-04, P2-06, P3-06 | P3-11 | [x] |
 | P2-10 | Analiza de gaz pe contracte → `docs/gas.md` | M2 | M3 | [ ] |
 | P2-11 | `docs/gas.md` final + slide-uri | M3 | M4 | [ ] |
 

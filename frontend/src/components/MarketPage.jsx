@@ -2,6 +2,7 @@ import { useMarket } from "../hooks/useMarket.js";
 import { assetLabel, marketStatus, marketTitle } from "../hooks/useMarkets.js";
 import { formatDate, formatEth, formatPercent, formatStrike, formatTimeLeft, outcomePrice } from "../lib/format.js";
 import ActivityFeed from "./ActivityFeed.jsx";
+import LiquidityPanel from "./LiquidityPanel.jsx";
 import PositionPanel from "./PositionPanel.jsx";
 import PriceChart from "./PriceChart.jsx";
 import TradePanel from "./TradePanel.jsx";
@@ -146,9 +147,15 @@ export default function MarketPage({
                   refresh={refresh}
                 />
               </Panel>
-              {/* LiquidityPanel, P2-09 */}
               <Panel title="Lichiditate">
-                <p>In curand.</p>
+                <LiquidityPanel
+                  market={market}
+                  contract={contract}
+                  token={token}
+                  account={account}
+                  now={now}
+                  refresh={refresh}
+                />
               </Panel>
             </div>
           </div>
