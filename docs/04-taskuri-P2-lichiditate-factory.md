@@ -2,7 +2,7 @@
 
 > **Rol:** tokenul ERC-1155 al acțiunilor, factory-ul cu clone EIP-1167, modulul de lichiditate și comisioane LP (fără bucle), deploy-ul local, analiza de gaz; în frontend, IPFS, formularul de creare a pieței și panoul de lichiditate.
 > **Cerința opțională de frontend pe care o deții:** **Analiza gas** (`lib/gas.js` + componenta `GasInfo`, folosită de toți).
-> **Fișierele tale:** `src/interfaces/IOutcomeToken.sol`, `src/OutcomeToken.sol`, `src/MarketFactory.sol`, `src/market/MarketLiquidity.sol` (după ce P1 face stub-ul), `test/OutcomeToken.t.sol`, `test/MarketFactory.t.sol`, `test/MarketLiquidity.t.sol`, `script/DeployLocal.s.sol`, `deployments/31337.json`, `foundry.toml`, `.gas-snapshot`; `frontend/src/lib/gas.js`, `lib/ipfs.js`, `components/GasInfo.jsx`, `CreateMarketForm.jsx`, `LiquidityPanel.jsx`; `docs/gas.md`.
+> **Fișierele tale:** `src/interfaces/IOutcomeToken.sol`, `src/OutcomeToken.sol`, `src/MarketFactory.sol`, `src/market/MarketLiquidity.sol` (după ce P1 face stub-ul), `test/OutcomeToken.t.sol`, `test/MarketFactory.t.sol`, `test/MarketLiquidity.t.sol`, `test/Gas.t.sol`, `script/DeployLocal.s.sol`, `deployments/31337.json`, `foundry.toml`, `.gas-snapshot`; `frontend/src/lib/gas.js`, `lib/ipfs.js`, `components/GasInfo.jsx`, `CreateMarketForm.jsx`, `LiquidityPanel.jsx`; `docs/gas.md`.
 > **Referințe:** `01-descriere-proiect.md` §5-§7 (arhitectură, lichiditate §6.6, comisioane §6.7, API), §9 (IPFS), §10 (deploy). Organizarea în [`02-organizare-taskuri.md`](02-organizare-taskuri.md).
 
 ## Ordinea pe scurt
@@ -485,7 +485,9 @@ Apoi rulezi cu P1 și P3 fluxul complet (milestone M2, testarea o conduce P3 în
 - **Comisioane fără bucle:** costul `claimFees` nu crește cu numărul de LP-uri (test cu 1 vs. 20 de LP-uri).
 - **Cost per operație:** `forge test --gas-report`, cu tabel pentru `createMarket`, `buy`, `sell`, `addLiquidity`, `removeLiquidity`, `claimFees`, `resolve`, `redeem`.
 - **Cost real pe Sepolia** (după P3-12): `cast receipt <txHash> --rpc-url sepolia`, apoi `gasUsed × effectiveGasPrice` în ETH, ca la lab 4.
-- `.gas-snapshot` actualizat și comis (e al tău).
+- `.gas-snapshot` actualizat și comis (e al tău), doar din `test/Gas.t.sol`: testele fuzz dau alt gaz la fiecare rulare.
+
+**Stare:** totul e gata în afară de costul real pe Sepolia, care așteaptă deploy-ul (P3-12).
 
 ---
 

@@ -1,0 +1,7 @@
+GasTest:test_AddAndRemoveLiquidity() (gas: 171038)
+GasTest:test_Buy_FirstPaysFourNewSlots() (gas: 266145)
+GasTest:test_ClaimFees_SameCostWithMoreLps() (gas: 2314547)
+GasTest:test_Clone_CheaperThanNew() (gas: 2125333)
+GasTest:test_CreateMarket() (gas: 441413)
+GasTest:test_Redeem() (gas: 372293)
+GasTest:test_Resolve() (gas: 145559)
