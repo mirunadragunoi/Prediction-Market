@@ -22,7 +22,7 @@ Faza 4:  P2-11
 | P2-03 | ⚠️ `DeployLocal` v0 + `31337.json` | P2-02, P3-01 | P3-04 | [x] |
 | P2-04 | `MarketLiquidity`: lichiditate + comisioane | P1-01, P1-02, P2-01 | P1-10, P2-05, P2-08, P2-09, P3-08 | [x] |
 | P2-05 | `MarketLiquidity.t.sol` complet | P2-04, P3-05, P1-03 | M1 | [ ] |
-| P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [ ] |
+| P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [x] |
 | P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [ ] |
 | P2-08 | `DeployLocal` v1 + integrare | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 | [ ] |
 | P2-09 | `LiquidityPanel` | P1-07, P2-04, P2-06, P3-06 | P3-11 | [ ] |
@@ -358,13 +358,37 @@ export async function toUsd(costWei, ethUsdFeed) {
 ```
 
 **`components/GasInfo.jsx`**, refolosită în toate panourile:
-- [ ] gaz estimat, preț gaz în gwei, cost maxim în ETH și în USD;
-- [ ] expune `txOverrides` (`gasLimit` + `maxFeePerGas`, sau `gasPrice` pe rețelele fără EIP-1559), iar panoul trimite tranzacția cu ele: `market.buy(outcome, minOut, { value, ...txOverrides })`. Așa costul nu trece de `maxCostWei`, decât dacă utilizatorul schimbă comisionul în MetaMask;
-- [ ] câmp opțional „cost maxim acceptat”: dacă estimarea îl depășește, butonul se dezactivează cu un mesaj;
-- [ ] dacă `estimateGas` dă eroare, tranzacția ar eșua oricum: afișezi eroarea decodată (`decodeError` din `lib/errors.js`, P3-06) **fără** să mai deschizi MetaMask;
-- [ ] re-estimare cu debounce când se schimbă suma.
+- [x] gaz estimat, preț gaz în gwei, cost maxim în ETH și în USD;
+- [x] expune `txOverrides` (`gasLimit` + `maxFeePerGas`, sau `gasPrice` pe rețelele fără EIP-1559), iar panoul trimite tranzacția cu ele. Așa costul nu trece de `maxCostWei`, decât dacă utilizatorul schimbă comisionul în MetaMask;
+- [x] câmp opțional „cost maxim acceptat”: dacă estimarea îl depășește, butonul se dezactivează cu un mesaj;
+- [x] dacă `estimateGas` dă eroare, tranzacția ar eșua oricum: afișează eroarea decodată (`decodeError` din `lib/errors.js`, P3-06) **fără** să mai deschidă MetaMask;
+- [x] re-estimare cu debounce (300 ms) când se schimbă cererea, apoi la fiecare 15 secunde, pentru că prețul gazului se schimbă.
 
-Stabilește cu P1 și P3 props-urile (de ex. `<GasInfo fn={market.buy} args={[o, minOut]} overrides={{ value }} onReady={setGas} />`) și scrie-le în PR.
+**Cum o folosești** (`TradePanel`, `PositionPanel`):
+
+```jsx
+const tx = useTx();
+const [txOverrides, setTxOverrides] = useState(null);
+
+// acelasi format ca in TradePanel, din useMemo, altfel reestimez la fiecare randare
+const request = useMemo(
+  () => (writer && min !== null ? { fn: writer.buy, args: [outcome, min], overrides: { value: amount } } : null),
+  [writer, outcome, min, amount],
+);
+
+const submit = (e) => {
+  e.preventDefault();
+  tx.run(() => request.fn(...request.args, { ...request.overrides, ...txOverrides }), { onSuccess: refresh });
+};
+
+<GasInfo request={request} onReady={setTxOverrides} />
+<button type="submit" className="trade-submit" disabled={!txOverrides || tx.isBusy}>Cumpara</button>
+```
+
+- `onReady` primește `txOverrides` când tranzacția se poate trimite și `null` în rest: cât se schimbă cererea, la o eroare de estimare sau peste limita de cost. Trebuie să fie o funcție stabilă, deci direct `setState`.
+- Folosești `tx.run`, nu `tx.send`: gazul e deja estimat, iar `send` l-ar estima din nou, fără limita de cost.
+- `GasInfo` afișează singură erorile de estimare. În `TradePanel` înlocuiește `useGasEstimate`, rândul „Gaz: cel mult” și mesajul `gasError`.
+- În `PositionPanel`, pentru butoanele fără sumă (`redeem`, `cancel`), cererea e `{ fn: writer.redeem, args: [], overrides: {} }`, tot din `useMemo`.
 
 **Gata când:** `GasInfo` e pe `main` cu un exemplu folosit pe un apel stub (estimarea dă `NotImplemented`, decodat corect). **Anunță toată echipa.**
 
