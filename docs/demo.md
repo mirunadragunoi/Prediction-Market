@@ -1,6 +1,6 @@
 # Scenariul de demo
 
-> **Ciornă** (parte din P3-14). Pașii marcați cu *P1* sau *P2* folosesc panouri care nu trimit încă tranzacții. Restul au fost rulați automat pe anvil, cu un portofel simulat; mai trebuie trecuți o dată cu MetaMask.
+> **Ciornă** (parte din P3-14). Pasul marcat cu *P2* așteaptă `LiquidityPanel` (P2-09). Restul au fost rulați automat pe anvil, cu un portofel simulat; mai trebuie trecuți o dată cu MetaMask.
 
 ## Pregătire (înainte de prezentare)
 
@@ -17,9 +17,9 @@ Anvil nu merge înapoi în timp. Dacă repeți demo-ul, îl repornești și faci
 |---|---|---|---|
 | 1 | Alice | Conectează portofelul | adresa, balanța și rețeaua în header |
 | 2 | Alice | Deschide piața | DA 50%, 10 ETH lichiditate |
-| 3 | Alice | *P1:* cumpără DA cu 1 ETH | ~1.8725 DA, probabilitatea urcă la 54.7%, activitatea apare live |
+| 3 | Alice | Cumpără DA cu 1 ETH | ~1.8725 DA, probabilitatea urcă la 54.7%, activitatea apare live |
 | 4 | Alice | Încearcă din nou și **respinge** în MetaMask | „Ai respins cererea in MetaMask.” |
-| 5 | Bob | *P1:* cumpără NU cu 1 ETH | probabilitatea coboară |
+| 5 | Bob | Cumpără NU cu 1 ETH | probabilitatea coboară |
 | 6 | Bob | *P2:* adaugă lichiditate | prețul nu se schimbă |
 | 7 | oricine | Demo → **+7 zile** | ora din lanț trece de expirare |
 | 8 | oricine | Deschide piața (filtrul Expirate) | „Se asteapta primul pret Chainlink dupa expirare” |
@@ -31,12 +31,6 @@ Anvil nu merge înapoi în timp. Dacă repeți demo-ul, îl repornești și faci
 | 14 | Bob | Deschide piața | acțiunile lui NU nu au câștigat |
 
 Pașii 9-11 merită explicați: chiar dacă prețul a scăzut între timp, contractul acceptă doar **primul** round de după expirare, deci nimeni nu poate alege un preț convenabil.
-
-**Până când P1 activează butoanele din `TradePanel`**, pașii 3 și 5 se pot înlocui cu „Avansat → Împarte” (1 ETH devine 1 DA + 1 NU) sau se cumpără din terminal:
-
-```bash
-cast send <piata> "buy(uint8,uint256)" 0 0 --value 1ether --rpc-url http://127.0.0.1:8545 --private-key <cheia lui Alice>
-```
 
 ## Anularea
 
