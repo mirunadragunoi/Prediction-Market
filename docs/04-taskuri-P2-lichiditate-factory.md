@@ -23,7 +23,7 @@ Faza 4:  P2-11
 | P2-04 | `MarketLiquidity`: lichiditate + comisioane | P1-01, P1-02, P2-01 | P1-10, P2-05, P2-08, P2-09, P3-08 | [x] |
 | P2-05 | `MarketLiquidity.t.sol` complet | P2-04, P3-05, P1-03 | M1 | [ ] |
 | P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [x] |
-| P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [ ] |
+| P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [x] |
 | P2-08 | `DeployLocal` v1 + integrare | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 | [x] |
 | P2-09 | `LiquidityPanel` | P1-07, P2-04, P2-06, P3-06 | P3-11 | [x] |
 | P2-10 | Analiza de gaz pe contracte → `docs/gas.md` | M2 | M3 | [ ] |
@@ -438,6 +438,12 @@ export async function fetchMetadata(cid) {
 - upload pe IPFS (JSON-ul din `01` §9) → `createMarket` cu `GasInfo`, prin `useTx`;
 - validare în UI pentru aceleași condiții ca în contract (minimul de lichiditate, durata);
 - după confirmare: navighezi la pagina noii piețe (adresa din event-ul `MarketCreated`).
+
+**Cum funcționează:**
+- gazul se estimează cu un CID fals de 59 de caractere, lungimea unui CID v1 (`uploadJson` cere explicit `cidVersion: 1`). Pe IPFS se urcă abia la submit;
+- dacă portofelul respinge tranzacția, CID-ul se refolosește. Se urcă din nou doar dacă s-a schimbat textul;
+- fără `VITE_PINATA_JWT` piața se creează fără descriere sau cu un CID lipit;
+- expirarea se compară cu ora din lanț (blocul `pending`), cu 5 minute în plus față de minimul de 1 oră, cât durează semnarea.
 
 ---
 

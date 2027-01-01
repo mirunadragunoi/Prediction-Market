@@ -7,9 +7,10 @@ export async function uploadJson(obj) {
       // orice variabila VITE_ ajunge in browser, deci cheia e doar pt demo
       Authorization: `Bearer ${import.meta.env.VITE_PINATA_JWT}`,
     },
-    body: JSON.stringify({ pinataContent: obj }),
-  });
-  if (!res.ok) throw new Error("upload ipfs esuat");
+    // cid v1 are mereu 59 de caractere, pe lungimea asta estimez gazul in CreateMarketForm
+    body: JSON.stringify({ pinataContent: obj, pinataOptions: { cidVersion: 1 } }),
+  }).catch(() => null);
+  if (!res?.ok) throw new Error("Upload-ul pe IPFS a esuat. Incearca din nou sau creeaza piata fara descriere.");
   const data = await res.json();
   return data.IpfsHash;
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import CreateMarketForm from "./components/CreateMarketForm.jsx";
 import DemoPanel from "./components/DemoPanel.jsx";
 import Header from "./components/Header.jsx";
 import MarketList from "./components/MarketList.jsx";
@@ -66,11 +67,15 @@ function Main({ wallet }) {
             onBack={() => setView(HOME)}
           />
         )}
-        {/* CreateMarketForm, P2-07, dupa confirmare: setView({ page: "market", marketAddress }) */}
         {page === "create" && (
           <section className="page">
             <h1>Creeaza o piata</h1>
-            <p>In curand.</p>
+            {contracts && (
+              <CreateMarketForm
+                contracts={contracts}
+                onCreated={(address) => setView({ page: "market", marketAddress: address })}
+              />
+            )}
           </section>
         )}
         {page === "demo" && contracts && <DemoPanel feeds={contracts.feeds} />}
