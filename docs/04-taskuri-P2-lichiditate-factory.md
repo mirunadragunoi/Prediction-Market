@@ -21,7 +21,7 @@ Faza 4:  P2-11
 | P2-02 | ⚠️ `MarketFactory` + teste | P1-01, P2-01 | P2-03, P3-05 | [x] |
 | P2-03 | ⚠️ `DeployLocal` v0 + `31337.json` | P2-02, P3-01 | P3-04 | [x] |
 | P2-04 | `MarketLiquidity`: lichiditate + comisioane | P1-01, P1-02, P2-01 | P1-10, P2-05, P2-08, P2-09, P3-08 | [x] |
-| P2-05 | `MarketLiquidity.t.sol` complet | P2-04, P3-05, P1-03 | M1 | [ ] |
+| P2-05 | `MarketLiquidity.t.sol` complet | P2-04, P3-05, P1-03 | M1 | [x] |
 | P2-06 | 🔒 `lib/gas.js` + `GasInfo` | P3-03, P3-04 | P1-07, P2-07, P2-09 | [x] |
 | P2-07 | `lib/ipfs.js` + `CreateMarketForm` | P2-06, P3-06 | M2 | [x] |
 | P2-08 | `DeployLocal` v1 + integrare | P1-03, P1-04, P2-04, P3-07 | P1-09, P3-11 | [x] |
@@ -311,14 +311,14 @@ function _settleFees(address provider) private {
 **Depinde de:** P2-04, P3-05 (`BaseTest`) și P1-03 (trade-urile care generează comisioane).
 
 **De verificat:**
-- [ ] adăugarea de lichiditate nu schimbă `priceYes()` (după un buy, pe pool dezechilibrat);
-- [ ] exemplul din `01` §4: Bob adaugă 2 ETH pe (9.1075, 10.98) → primește ~0.341 DA și ~1.82 shares;
-- [ ] doi LP cu 50/50 shares primesc comisioane egale; un LP intrat după un trade nu primește nimic din comisionul acelui trade;
-- [ ] `removeLiquidity` totală → LP-ul primește ETH + tokenuri, iar suma lor e consistentă cu ce a depus ± câștig/pierdere din trade-uri;
-- [ ] `removeLiquidity` după `Resolved` → doar tokenuri, apoi `redeem` (după P3-07);
-- [ ] `removeLiquidity` cu mai multe shares decât ai → `InsufficientShares`;
-- [ ] fiecare event (`LiquidityAdded`, `LiquidityRemoved`, `FeesClaimed`) emis cu argumentele corecte;
-- [ ] `forge coverage` peste 90% pe `MarketLiquidity.sol`.
+- [x] adăugarea de lichiditate nu schimbă `priceYes()` (după un buy, pe pool dezechilibrat);
+- [x] exemplul din `01` §4: Bob adaugă 2 ETH pe (9.1075, 10.98) → primește ~0.341 DA și ~1.82 shares;
+- [x] doi LP cu 50/50 shares primesc comisioane egale; un LP intrat după un trade nu primește nimic din comisionul acelui trade;
+- [x] `removeLiquidity` totală → LP-ul primește ETH + tokenuri, iar suma lor e consistentă cu ce a depus ± câștig/pierdere din trade-uri;
+- [x] `removeLiquidity` după `Resolved` → doar tokenuri, apoi `redeem` (după P3-07);
+- [x] `removeLiquidity` cu mai multe shares decât ai → `InsufficientShares`;
+- [x] fiecare event (`LiquidityAdded`, `LiquidityRemoved`, `FeesClaimed`) emis cu argumentele corecte;
+- [x] `forge coverage` peste 90% pe `MarketLiquidity.sol` (100% linii, 92.86% ramuri, doar din `MarketLiquidity.t.sol`).
 
 ---
 

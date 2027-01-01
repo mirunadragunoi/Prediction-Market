@@ -1,48 +1,19 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test} from "forge-std/Test.sol";
 import {IPredictionMarket} from "../src/interfaces/IPredictionMarket.sol";
-import {MarketFactory} from "../src/MarketFactory.sol";
-import {OutcomeToken} from "../src/OutcomeToken.sol";
 import {PredictionMarket} from "../src/PredictionMarket.sol";
-import {MockPriceFeed} from "./mocks/MockPriceFeed.sol";
+import {BaseTest} from "./utils/BaseTest.sol";
 
-// setup propriu pana apare BaseTest (P3-05)
-contract MarketLiquidityTest is Test {
-    MarketFactory internal factory;
-    MockPriceFeed internal feed;
-    OutcomeToken internal token;
-    PredictionMarket internal market;
-
-    address internal alice = makeAddr("alice");
-    address internal bob = makeAddr("bob");
-    address internal carla = makeAddr("carla");
-
-    uint8 internal constant YES = 0;
-    uint8 internal constant NO = 1;
+contract MarketLiquidityTest is BaseTest {
     uint256 internal constant LOCKED = 1000;
-    uint64 internal expiry;
 
-    function setUp() public {
+    // fuzz ul cheltuie mai mult de 100 eth, iar carla a pus deja 10 in piata
+    function setUp() public override {
+        super.setUp();
         vm.deal(alice, 1000 ether);
         vm.deal(bob, 1000 ether);
-        vm.deal(carla, 1000 ether);
-
-        feed = new MockPriceFeed(8, 3000e8);
-        factory = new MarketFactory(address(new PredictionMarket()));
-        factory.setFeedAllowed(address(feed), true);
-        token = factory.outcomeToken();
-
-        expiry = uint64(block.timestamp + 7 days);
-        vm.prank(carla);
-        (, address created) = factory.createMarket{value: 10 ether}(address(feed), 3500e8, expiry, "cid");
-        market = PredictionMarket(created);
-    }
-
-    function _buy(address user, uint8 outcome, uint256 amount) internal returns (uint256) {
-        vm.prank(user);
-        return market.buy{value: amount}(outcome, 0);
+        vm.deal(carla, 990 ether);
     }
 
     function _add(address user, uint256 amount) internal returns (uint256) {
@@ -60,16 +31,14 @@ contract MarketLiquidityTest is Test {
         return market.claimFees();
     }
 
-    // resolve e inca stub, scriu direct starea, care e byte ul 28 din slotul 0
-    function _setResolved() internal {
-        uint256 slot = uint256(vm.load(address(market), 0));
-        vm.store(address(market), 0, bytes32(slot | (uint256(IPredictionMarket.State.Resolved) << 224)));
-        assertEq(uint8(market.state()), uint8(IPredictionMarket.State.Resolved));
+    function _redeem(address user) internal returns (uint256) {
+        vm.prank(user);
+        return market.redeem();
     }
 
     function _checkInvariants() internal view {
-        assertEq(market.reserveYes() + token.totalSupply(YES), market.collateral());
-        assertEq(market.reserveNo() + token.totalSupply(NO), market.collateral());
+        assertEq(market.reserveYes() + token.totalSupply(yesId), market.collateral());
+        assertEq(market.reserveNo() + token.totalSupply(noId), market.collateral());
         uint256 fees = market.pendingFees(alice) + market.pendingFees(bob) + market.pendingFees(carla)
             + market.pendingFees(address(0));
         assertGe(address(market).balance, market.collateral() + fees);
@@ -85,11 +54,13 @@ contract MarketLiquidityTest is Test {
     // exemplul cu Bob din docs/01 sectiunea 4
     function test_AddLiquidity_SendsExtraTokens() public {
         _buy(alice, YES, 1 ether);
+        assertApproxEqAbs(market.reserveYes(), 9.1075 ether, 0.0001 ether);
+        assertEq(market.reserveNo(), 10.98 ether);
         uint256 minted = _add(bob, 2 ether);
         assertApproxEqAbs(minted, 1.8215 ether, 0.0001 ether);
         assertEq(market.shares(bob), minted);
-        assertApproxEqAbs(token.balanceOf(bob, YES), 0.3411 ether, 0.0001 ether);
-        assertEq(token.balanceOf(bob, NO), 0);
+        assertApproxEqAbs(token.balanceOf(bob, yesId), 0.3411 ether, 0.0001 ether);
+        assertEq(token.balanceOf(bob, noId), 0);
     }
 
     function test_AddLiquidity_EmitsEvent() public {
@@ -121,7 +92,7 @@ contract MarketLiquidityTest is Test {
     }
 
     function test_AddLiquidity_RevertWhen_Resolved() public {
-        _setResolved();
+        _resolveWith(STRIKE);
         vm.expectRevert(abi.encodeWithSelector(IPredictionMarket.WrongState.selector, IPredictionMarket.State.Resolved));
         _add(bob, 1 ether);
     }
@@ -142,8 +113,8 @@ contract MarketLiquidityTest is Test {
         _remove(bob, minted);
 
         // perechile DA + NU le schimb in eth, ca sa vad exact cat recupereaza
-        uint256 yes = token.balanceOf(bob, YES);
-        uint256 no = token.balanceOf(bob, NO);
+        uint256 yes = token.balanceOf(bob, yesId);
+        uint256 no = token.balanceOf(bob, noId);
         vm.prank(bob);
         market.merge(yes < no ? yes : no);
         assertGt(bob.balance, 999.98 ether);
@@ -171,8 +142,8 @@ contract MarketLiquidityTest is Test {
         uint256 reserveNo = market.reserveNo();
         _remove(carla, 5 ether);
         assertEq(carla.balance, 990 ether + reserveYes / 2);
-        assertEq(token.balanceOf(carla, NO), reserveNo / 2 - reserveYes / 2);
-        assertEq(token.balanceOf(carla, YES), 0);
+        assertEq(token.balanceOf(carla, noId), reserveNo / 2 - reserveYes / 2);
+        assertEq(token.balanceOf(carla, yesId), 0);
     }
 
     function test_RemoveLiquidity_WorksAfterExpiry() public {
@@ -182,15 +153,59 @@ contract MarketLiquidityTest is Test {
     }
 
     function test_RemoveLiquidity_OnlyTokensAfterResolved() public {
-        _setResolved();
+        _resolveWith(STRIKE);
         _remove(carla, 4 ether);
         assertEq(carla.balance, 990 ether);
-        assertEq(token.balanceOf(carla, YES), 4 ether);
-        assertEq(token.balanceOf(carla, NO), 4 ether);
+        assertEq(token.balanceOf(carla, yesId), 4 ether);
+        assertEq(token.balanceOf(carla, noId), 4 ether);
+
+        assertEq(_redeem(carla), 4 ether);
+        assertEq(carla.balance, 994 ether);
+    }
+
+    // pe un pool dezechilibrat lp ul primeste la redeem doar partea castigatoare
+    function test_RemoveLiquidity_RedeemAfterResolved_Unbalanced() public {
+        _buy(alice, YES, 1 ether);
+        uint256 reserveYes = market.reserveYes();
+        _resolveWith(STRIKE);
+        _remove(carla, 5 ether);
+        assertEq(token.balanceOf(carla, yesId), reserveYes / 2);
+        assertEq(_redeem(carla), reserveYes / 2);
+    }
+
+    function test_RemoveLiquidity_RedeemHalfAfterCancelled() public {
+        _buy(alice, YES, 1 ether);
+        uint256 reserveYes = market.reserveYes();
+        uint256 reserveNo = market.reserveNo();
+        _cancel();
+        _remove(carla, 5 ether);
+        assertEq(carla.balance, 990 ether);
+        assertEq(_redeem(carla), (reserveYes / 2 + reserveNo / 2) / 2);
+    }
+
+    // carla pune 10 eth, alice cumpara DA cu 1 eth, iar carla iese cu tot
+    // daca iese DA pierde cat a castigat alice, daca iese NU castiga cat a platit alice
+    function test_RemoveLiquidity_All_MatchesTraderResult() public {
+        uint256 out = _buy(alice, YES, 1 ether);
+        uint256 yesLeft = market.reserveYes();
+        uint256 noLeft = market.reserveNo();
+        _remove(carla, market.shares(carla));
+
+        // share urile blocate raman cu partea lor, putin peste 1 wei de fiecare
+        uint256 ethOut = carla.balance - 990 ether;
+        assertApproxEqAbs(ethOut, yesLeft, 2 * LOCKED);
+        assertEq(token.balanceOf(carla, yesId), 0);
+        assertApproxEqAbs(ethOut + token.balanceOf(carla, noId), noLeft, 2 * LOCKED);
+
+        // 0.98 eth e ce a intrat in pool, restul e comisionul
+        assertApproxEqAbs(ethOut, 10.98 ether - out, 2 * LOCKED);
+        assertEq(noLeft, 10.98 ether);
+        assertApproxEqAbs(_claim(carla), 0.02 ether, 10);
+        _checkInvariants();
     }
 
     function test_RemoveLiquidity_RevertWhen_MinEthOutAfterResolved() public {
-        _setResolved();
+        _resolveWith(STRIKE);
         vm.prank(carla);
         vm.expectRevert(abi.encodeWithSelector(IPredictionMarket.SlippageExceeded.selector, 0, 1));
         market.removeLiquidity(4 ether, 1);
@@ -206,6 +221,16 @@ contract MarketLiquidityTest is Test {
         vm.expectEmit(true, false, false, true, address(market));
         emit IPredictionMarket.LiquidityRemoved(carla, 4 ether, 4 ether, 0, 0);
         _remove(carla, 4 ether);
+    }
+
+    // dupa un buy pleaca si eth, si tokenuri, deci verific toate argumentele
+    function test_RemoveLiquidity_EmitsEvent_Unbalanced() public {
+        _buy(alice, YES, 1 ether);
+        uint256 yesOut = market.reserveYes() / 2;
+        uint256 noOut = market.reserveNo() / 2;
+        vm.expectEmit(true, false, false, true, address(market));
+        emit IPredictionMarket.LiquidityRemoved(carla, 5 ether, yesOut, 0, noOut - yesOut);
+        _remove(carla, 5 ether);
     }
 
     function test_RemoveLiquidity_RevertWhen_NotEnoughShares() public {
@@ -246,10 +271,25 @@ contract MarketLiquidityTest is Test {
         assertApproxEqAbs(market.pendingFees(bob), 0.015 ether, 10);
     }
 
+    function test_PendingFees_EqualForEqualShares() public {
+        _add(bob, 10 ether);
+        vm.prank(carla);
+        market.addLiquidity{value: LOCKED}(0);
+        assertEq(market.shares(bob), market.shares(carla));
+
+        _buy(alice, YES, 1 ether);
+        _buy(alice, NO, 2 ether);
+        assertGt(market.pendingFees(bob), 0);
+        assertEq(market.pendingFees(bob), market.pendingFees(carla));
+    }
+
     function test_PendingFees_LaterLpGetsNoOldFees() public {
         _buy(alice, YES, 1 ether);
         _add(bob, 2 ether);
         assertEq(market.pendingFees(bob), 0);
+
+        _buy(alice, YES, 1 ether);
+        assertGt(market.pendingFees(bob), 0);
     }
 
     function test_PendingFees_KeptAfterAdd() public {
@@ -272,7 +312,7 @@ contract MarketLiquidityTest is Test {
         public
     {
         vm.prank(carla);
-        (, address created) = factory.createMarket{value: 0.01 ether}(address(feed), 3500e8, expiry, "cid");
+        (, address created) = factory.createMarket{value: 0.01 ether}(address(feed), STRIKE, expiry, "cid");
         market = PredictionMarket(created);
 
         _buy(alice, YES, bound(firstBuy, 1, 10_000));
@@ -314,7 +354,7 @@ contract MarketLiquidityTest is Test {
         if (action == 0 && canTrade) {
             _buy(user, outcome, bound(random, 1, 40 ether));
         } else if (action == 1 && canTrade) {
-            uint256 balance = token.balanceOf(user, outcome);
+            uint256 balance = token.balanceOf(user, yesId + outcome);
             if (balance == 0) return;
             vm.prank(user);
             market.sell(outcome, bound(random, 1, balance), 0);
